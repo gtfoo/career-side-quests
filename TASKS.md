@@ -39,12 +39,14 @@ date.
       checking the production copy has not got the same.
       `from: this agent · found while minting a test session`
 
-- [ ] **Progressive rendering for the read.** A full read takes ~384s and the
-      screen shows a spinner for all of it. This is the largest usability
-      problem in the app and nothing else on this list is close. The pipeline
-      already completes in stages, so the work is streaming them to the client
-      rather than awaiting the whole assessment.
-      `from: owner, in session · biggest known UX gap`
+- [ ] **Measure the quick read, then compare it with the detailed one.** Both
+      cost model calls, so both wait on the owner's `--allow-spend`:
+      `npm run measure -- --mode detailed` and `--mode quick` on the same
+      CV/posting (records time to first requirement, first score, and total;
+      picks between `openai:gpt-5.4-mini` and `anthropic:claude-haiku-5-5`),
+      then three CV/posting pairs through both modes, comparing levels and how
+      much counter-evidence survives. Note the result in the README.
+      `from: owner · quick read shipped 2026-10-13 without a measured run`
 
 - [ ] **Decide whether `/signin` should prerender again.** It moved from static
       to dynamic when `sendVerificationRequest` landed; it reads headers for
@@ -75,6 +77,13 @@ date.
       designed in the mockups, neither built. The claim flow must use
       `events.signIn`, not the callback.
       `from: design · not scheduled`
+
+## Done
+
+- [x] **Progressive rendering for the read** (2026-10-13). `/api/assess` streams
+      NDJSON events — requirements, then each score as it lands, then the
+      result — for both modes, and the screen fills in as they arrive.
+      `from: owner, in session · was the biggest known UX gap`
 
 ## Blocked
 

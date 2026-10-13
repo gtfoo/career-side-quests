@@ -2,7 +2,7 @@ import { anthropic } from "@ai-sdk/anthropic";
 import { google } from "@ai-sdk/google";
 import { openai } from "@ai-sdk/openai";
 import type { ProviderOptions } from "@ai-sdk/provider-utils";
-import { generateObject, type LanguageModel } from "ai";
+import { generateObject, Output, streamText, type LanguageModel } from "ai";
 import type { z } from "zod";
 import { assertSpendAllowed } from "./spend";
 import { ledger } from "./usage";
@@ -35,7 +35,14 @@ export type Stage =
   | "adversary"
   | "translate"
   | "quest"
-  | "quiz";
+  | "quiz"
+  // The quick read (pipeline/quick.ts). Separate stages rather than a flag on
+  // the detailed ones, so each gets its own routing, effort and privacy row —
+  // and so a quick call can never inherit the detailed stage's settings by
+  // accident.
+  | "quick_jd"
+  | "quick_match"
+  | "quick_auth";
 
 /**
  * Provider preference, most-preferred first. The first one with a key becomes
@@ -60,6 +67,23 @@ const PREFERRED: Record<string, string> = {
   anthropic: "anthropic:claude-opus-4-8",
   google: "google:gemini-flash-latest",
 };
+
+/**
+ * The model we reach for first on each provider when the answer is wanted in
+ * seconds rather than minutes. Used only by the quick-read stages.
+ *
+ * Neither choice is settled: `npm run measure -- --mode quick` decides between
+ * them on time, and the quick-vs-detailed comparison decides whether either is
+ * honest enough. Override per stage with MODEL_QUICK_MATCH etc.
+ */
+const FAST: Record<string, string> = {
+  openai: "openai:gpt-5.4-mini",
+  anthropic: "anthropic:claude-haiku-5-5",
+  google: "google:gemini-flash-latest",
+};
+
+/** Stages that trade depth for latency. */
+const FAST_STAGES = new Set<Stage>(["quick_jd", "quick_match", "quick_auth"]);
 
 /**
  * Defaults adapt to the keys present, so the app runs with one provider and
@@ -100,6 +124,12 @@ function stageDefault(stage: Stage): string {
   }
 
   const primary = eligible[0]!;
+
+  // Quick stages keep the project's provider order and swap each provider's
+  // flagship for its fast model. The privacy filter above has already run.
+  if (FAST_STAGES.has(stage)) {
+    return eligible.map((p) => FAST[p]!).join(",");
+  }
 
   // Mechanical stages run cheapest-first. Their output is checked against the
   // source verbatim, so a weaker model costs a retry rather than credibility —
@@ -154,6 +184,9 @@ const STAGE_TIER: Record<Stage, "mechanical" | "judgement"> = {
   adversary: "judgement",
   translate: "judgement",
   quest: "judgement",
+  quick_jd: "mechanical",
+  quick_match: "judgement",
+  quick_auth: "mechanical",
 };
 
 /** Cheapest first. Used only for mechanical stages. */
@@ -174,6 +207,9 @@ const STAGE_SEES_USER_DATA: Record<Stage, boolean> = {
   translate: true,
   quest: true,
   quiz: true,
+  quick_jd: false, // the posting only
+  quick_match: true, // scores straight against the CV text
+  quick_auth: true, // reads the CV for work-authorisation statements
 };
 
 /**
@@ -216,7 +252,9 @@ function mayTrainOnInput(provider: string): boolean {
 }
 
 /** Effort/thinking is provider-specific, so it lives with the model choice. */
-const STAGE_EFFORT: Record<Stage, "low" | "medium" | "high" | "xhigh"> = {
+type Effort = "none" | "minimal" | "low" | "medium" | "high" | "xhigh";
+
+const STAGE_EFFORT: Record<Stage, Effort> = {
   extract_jd: "low",
   extract_evidence: "medium",
   match: "medium",
@@ -224,7 +262,31 @@ const STAGE_EFFORT: Record<Stage, "low" | "medium" | "high" | "xhigh"> = {
   translate: "high",
   quest: "xhigh",
   quiz: "medium",
+  quick_jd: "low",
+  quick_match: "low",
+  quick_auth: "low",
 };
+
+/**
+ * Effort for a stage, with QUICK_EFFORT able to move all three quick stages at
+ * once. It exists because the right value is a measurement, not a guess: if the
+ * quick read drops counter-evidence, raising this is the first lever.
+ */
+function effortFor(stage: Stage): Effort {
+  if (FAST_STAGES.has(stage)) {
+    const raw = process.env.QUICK_EFFORT;
+    if (
+      raw === "none" ||
+      raw === "minimal" ||
+      raw === "low" ||
+      raw === "medium" ||
+      raw === "high"
+    ) {
+      return raw;
+    }
+  }
+  return STAGE_EFFORT[stage];
+}
 
 function envKey(stage: Stage): string {
   return `MODEL_${stage.toUpperCase()}`;
@@ -310,13 +372,15 @@ function providerOptions(
   stage: Stage,
 ): ProviderOptions | undefined {
   const provider = spec.slice(0, spec.indexOf(":"));
-  const effort = STAGE_EFFORT[stage];
+  const effort = effortFor(stage);
 
   if (provider === "anthropic") {
+    // Anthropic has no "none"/"minimal"; its lowest dial is "low".
+    const a = effort === "none" || effort === "minimal" ? "low" : effort;
     return {
       anthropic: {
         thinking: { type: "adaptive" as const },
-        outputConfig: { effort },
+        outputConfig: { effort: a },
       },
     };
   }
@@ -358,8 +422,10 @@ function maxOutputTokens(stage: Stage): number {
   // counter-evidence, and losing that makes scores generous without anything
   // visibly failing.
   if (stage === "match" && process.env.MATCH_STRATEGY === "batch") return 32000;
+  // The quick match is a whole read in one response, like the batch above.
+  if (stage === "quick_match") return 32000;
 
-  switch (STAGE_EFFORT[stage]) {
+  switch (effortFor(stage)) {
     case "xhigh":
       return 32000;
     case "high":
@@ -475,40 +541,7 @@ export async function generate<T>(args: {
         providerOptions: providerOptions(spec, args.stage),
       });
       // Record before returning, so no successful call can escape accounting.
-      const u = res.usage as
-        | {
-            reasoningTokens?: number;
-            cachedInputTokens?: number;
-            cacheCreationInputTokens?: number;
-          }
-        | undefined;
-      ledger.record({
-        stage: args.stage,
-        modelSpec: spec,
-        inputTokens: res.usage?.inputTokens ?? 0,
-        outputTokens: res.usage?.outputTokens ?? 0,
-        reasoningTokens: u?.reasoningTokens ?? 0,
-        cachedInputTokens: u?.cachedInputTokens ?? 0,
-        isRetry: args.isRetry ?? false,
-        ms: Date.now() - startedAt,
-      });
-      // The same event, to the box-level dashboard. Separate from the ledger
-      // above because they answer different questions: the ledger is one
-      // process's report at the end of a run, this is a durable cross-app
-      // record of what was spent and when.
-      recordUsage({
-        provider: spec.split(":")[0]!,
-        model: spec.split(":").slice(1).join(":"),
-        op: args.stage,
-        in_tokens: res.usage?.inputTokens ?? 0,
-        out_tokens: res.usage?.outputTokens ?? 0,
-        // `?? null`, never `?? 0`. A provider that does not report cache usage
-        // has told us nothing, and zero would assert that the call read
-        // nothing from cache — a measurement nobody took.
-        in_cache_read: u?.cachedInputTokens ?? null,
-        in_cache_write: u?.cacheCreationInputTokens ?? null,
-        status: "ok",
-      });
+      recordSuccess(args.stage, spec, res.usage, args.isRetry ?? false, startedAt);
 
       return {
         object: res.object as T,
@@ -520,27 +553,7 @@ export async function generate<T>(args: {
       };
     } catch (err) {
       lastErr = err;
-      // Failures are recorded, not just successes. On a free tier a 429 is the
-      // only trustworthy evidence of where the ceiling actually sits, because
-      // the documented limits move without notice — and a fallback that fires
-      // constantly is invisible from a success-only log.
-      //
-      // Narrower than shouldFallback() on purpose: that deliberately conflates
-      // quota, billing, 404s and overload because for FALLBACK they all mean
-      // "try the next model". Here they are different facts and flattening
-      // them would make a billing failure read as a rate limit.
-      recordUsage({
-        provider: spec.split(":")[0]!,
-        model: spec.split(":").slice(1).join(":"),
-        op: args.stage,
-        in_tokens: null,
-        out_tokens: null,
-        status: /quota|rate.?limit|429|resource.?exhausted|overloaded|529/i.test(
-          errorText(err),
-        )
-          ? "rate_limited"
-          : "error",
-      });
+      recordFailure(args.stage, spec, err);
       const hasNext = i < specs.length - 1;
       if (hasNext && shouldFallback(err)) {
         console.warn(
@@ -554,4 +567,140 @@ export async function generate<T>(args: {
     }
   }
   throw lastErr;
+}
+
+/**
+ * Both ledgers, for one successful call. Shared by generate() and
+ * streamElements() so the two paths cannot drift apart in what they record.
+ */
+function recordSuccess(
+  stage: Stage,
+  spec: string,
+  usage: unknown,
+  isRetry: boolean,
+  startedAt: number,
+): void {
+  const u = (usage ?? {}) as {
+    inputTokens?: number;
+    outputTokens?: number;
+    reasoningTokens?: number;
+    cachedInputTokens?: number;
+    cacheCreationInputTokens?: number;
+  };
+  ledger.record({
+    stage,
+    modelSpec: spec,
+    inputTokens: u.inputTokens ?? 0,
+    outputTokens: u.outputTokens ?? 0,
+    reasoningTokens: u.reasoningTokens ?? 0,
+    cachedInputTokens: u.cachedInputTokens ?? 0,
+    isRetry,
+    ms: Date.now() - startedAt,
+  });
+  // The same event, to the box-level dashboard. Separate from the ledger
+  // above because they answer different questions: the ledger is one
+  // process's report at the end of a run, this is a durable cross-app
+  // record of what was spent and when.
+  recordUsage({
+    provider: spec.split(":")[0]!,
+    model: spec.split(":").slice(1).join(":"),
+    op: stage,
+    in_tokens: u.inputTokens ?? 0,
+    out_tokens: u.outputTokens ?? 0,
+    // `?? null`, never `?? 0`. A provider that does not report cache usage
+    // has told us nothing, and zero would assert that the call read
+    // nothing from cache — a measurement nobody took.
+    in_cache_read: u.cachedInputTokens ?? null,
+    in_cache_write: u.cacheCreationInputTokens ?? null,
+    status: "ok",
+  });
+}
+
+/**
+ * Failures are recorded, not just successes. On a free tier a 429 is the only
+ * trustworthy evidence of where the ceiling actually sits, because the
+ * documented limits move without notice — and a fallback that fires constantly
+ * is invisible from a success-only log.
+ *
+ * Narrower than shouldFallback() on purpose: that deliberately conflates quota,
+ * billing, 404s and overload because for FALLBACK they all mean "try the next
+ * model". Here they are different facts and flattening them would make a
+ * billing failure read as a rate limit.
+ */
+function recordFailure(stage: Stage, spec: string, err: unknown): void {
+  recordUsage({
+    provider: spec.split(":")[0]!,
+    model: spec.split(":").slice(1).join(":"),
+    op: stage,
+    in_tokens: null,
+    out_tokens: null,
+    status: /quota|rate.?limit|429|resource.?exhausted|overloaded|529/i.test(
+      errorText(err),
+    )
+      ? "rate_limited"
+      : "error",
+  });
+}
+
+/**
+ * Stream an ARRAY of objects, yielding each element as soon as it is complete
+ * and schema-valid. This is what lets the quick read put a requirement's level
+ * on screen while the model is still writing the next one.
+ *
+ * Same gate, same privacy routing, same ledgers as generate(). Fallback down
+ * the chain only happens before the first element: once something has been
+ * shown to the user, silently restarting on another model would mix two
+ * models' judgements in one read.
+ */
+export async function* streamElements<T>(args: {
+  stage: Stage;
+  element: z.ZodType<T>;
+  system?: string;
+  prompt: string;
+  onModel?: (spec: string) => void;
+}): AsyncGenerator<T, void, void> {
+  assertSpendAllowed(args.stage);
+
+  const specs = resolveChain(args.stage);
+  for (let i = 0; i < specs.length; i++) {
+    const spec = specs[i]!;
+    const startedAt = Date.now();
+    let streamErr: unknown = null;
+    let yielded = 0;
+    try {
+      const res = streamText({
+        model: resolveModel(spec),
+        output: Output.array({ element: args.element }),
+        system: args.system,
+        prompt: args.prompt,
+        maxOutputTokens: maxOutputTokens(args.stage),
+        providerOptions: providerOptions(spec, args.stage),
+        // streamText reports errors here rather than throwing, and ends the
+        // stream early. Captured so a failed call cannot pass for a short one.
+        onError: ({ error }) => {
+          streamErr = error;
+        },
+      });
+      args.onModel?.(spec);
+      for await (const el of res.elementStream) {
+        yielded++;
+        yield el as T;
+      }
+      if (streamErr) throw streamErr;
+      recordSuccess(args.stage, spec, await res.usage, false, startedAt);
+      return;
+    } catch (err) {
+      recordFailure(args.stage, spec, err);
+      const hasNext = i < specs.length - 1;
+      if (yielded === 0 && hasNext && shouldFallback(err)) {
+        console.warn(
+          `[${args.stage}] model "${spec}" unavailable (${
+            err instanceof Error ? err.message : String(err)
+          }); falling back to "${specs[i + 1]}".`,
+        );
+        continue;
+      }
+      throw err;
+    }
+  }
 }

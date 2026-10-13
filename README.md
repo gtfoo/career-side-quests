@@ -31,6 +31,22 @@ decisions that make this one measure something closer to the truth:
 - **Parse coverage is surfaced, never swallowed.** A CV that silently yields one
   page of fourteen would otherwise be scored as if that were the whole person.
 
+## Quick read and detailed read
+
+A read comes in two modes, and the quick one is the default.
+
+| | Detailed | Quick |
+|---|---|---|
+| Calls in a row | 4–5 reasoning calls (~6 min) | 2: requirements, then one streamed scoring pass |
+| Scoring | One call per requirement, strongest model | Every requirement in one call, fast model, low effort |
+| CV evidence profile | Extracted and classified | Not extracted — side quests need the detailed read |
+| A quote not in the source | Retried, then kept with a flag | Removed and flagged; a level left with no quote drops to 0 |
+| Kept in both | Verbatim quote checks, the score computed in code, the eligibility gate, privacy routing | |
+
+Both stream: requirements appear as soon as the posting is read, and each
+level lands as it is scored. Quick-read timings and the quick-vs-detailed
+comparison are not measured yet — see `TASKS.md`.
+
 ## Running it
 
 ```bash

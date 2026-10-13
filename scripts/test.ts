@@ -47,6 +47,15 @@ import { SqliteAdapter } from "../src/lib/store/adapter";
 import * as localStore from "../src/lib/store/local";
 import { deriveGaps } from "../src/lib/pipeline/assess";
 import { checkBrief } from "../src/lib/pipeline/quest";
+import {
+  groundQuickMatch,
+  groundRequirements,
+  runQuickRead,
+  unscored,
+  type QuickMatch,
+} from "../src/lib/pipeline/quick";
+import { finishAssessment } from "../src/lib/pipeline/assess";
+import { readEvents } from "../src/lib/readStream";
 import type {
   JobTarget,
   ProjectBrief,
@@ -868,6 +877,35 @@ section("a CV never reaches a provider that trains on input");
     resolveChain("match").some((s) => s.startsWith("anthropic:")),
   );
 
+  // The quick read gets fast models, but the same privacy boundary. Its stages
+  // are separate rows in the routing tables, so each needs its own check — a
+  // new stage that forgot its STAGE_SEES_USER_DATA row would fail here.
+  reset();
+  process.env.GOOGLE_GENERATIVE_AI_API_KEY = "x";
+  process.env.OPENAI_API_KEY = "y";
+  process.env.ANTHROPIC_API_KEY = "z";
+  check("quick scoring uses each safe provider's fast model, in project order",
+    resolveChain("quick_match"),
+    ["openai:gpt-5.4-mini", "anthropic:claude-haiku-5-5"],
+  );
+  ok(
+    "quick work-authorisation reads the CV, so no training provider either",
+    !resolveChain("quick_auth").some((s) => s.startsWith("google:")),
+  );
+  ok(
+    "the quick posting read may use any provider — it never sees the CV",
+    resolveChain("quick_jd").some((s) => s.startsWith("google:")),
+  );
+  reset();
+  process.env.GOOGLE_GENERATIVE_AI_API_KEY = "x";
+  let quickThrew = false;
+  try {
+    resolveChain("quick_match");
+  } catch {
+    quickThrew = true;
+  }
+  ok("google-only config refuses a quick read of a CV too", quickThrew);
+
   reset();
   Object.assign(process.env, saved);
 }
@@ -1152,7 +1190,174 @@ async function reportTests() {
 
 filenameTests();
 
-reportTests()
+async function quickTests() {
+  section("the quick read repairs rather than retries, and never keeps an unfound quote");
+
+  const cv =
+    "Senior engineer at Acme. Led the migration of 12 services to Kubernetes.\n" +
+    "Skills: Python, Go, Terraform";
+  const known = new Set(["R1", "R2"]);
+  const qm = (over: Partial<QuickMatch>): QuickMatch => ({
+    requirementId: "R1",
+    level: 3,
+    supporting: [{ quote: "Led the migration of 12 services to Kubernetes" }],
+    counter: [],
+    reasoning: "You led it.",
+    confidence: "high",
+    ...over,
+  });
+
+  {
+    const g = groundQuickMatch(qm({}), cv, known)!;
+    check("a grounded score passes untouched", g.match.level, 3);
+    check("with no flags", g.flags.length, 0);
+    check("and its quote attributed to the CV", g.match.supporting[0]!.atomId, "CV");
+  }
+  {
+    const g = groundQuickMatch(
+      qm({ supporting: [{ quote: "Led a team of forty engineers at Google" }] }),
+      cv,
+      known,
+    )!;
+    check("an invented quote is removed", g.match.supporting.length, 0);
+    check("and the level it held up drops to 0", g.match.level, 0);
+    ok("both are flagged, not hidden", g.flags.length === 2);
+    ok("and the reasoning says why", /could not be found/.test(g.match.reasoning));
+  }
+  {
+    const g = groundQuickMatch(
+      qm({
+        supporting: [
+          { quote: "Led the migration of 12 services to Kubernetes" },
+          { quote: "Shipped a compiler in Rust for fun" },
+        ],
+      }),
+      cv,
+      known,
+    )!;
+    check("one bad quote among good ones is dropped alone", g.match.supporting.length, 1);
+    check("and the level stands on the one that is real", g.match.level, 3);
+  }
+  {
+    const g = groundQuickMatch(
+      qm({
+        level: 1,
+        counter: [
+          { observation: "No artifact attached", quote: "Skills: Python, Go" },
+          { observation: "Nothing shipped", quote: "an invented counter quote here" },
+          { observation: "No team size stated", quote: null },
+        ],
+      }),
+      cv,
+      known,
+    )!;
+    check("a grounded counter quote is kept", g.match.counter[0]!.quote, "Skills: Python, Go");
+    check("an invented counter quote is nulled", g.match.counter[1]!.quote, null);
+    check("but the observation survives — absences cannot be quoted", g.match.counter[1]!.observation, "Nothing shipped");
+    check("all three observations kept", g.match.counter.length, 3);
+  }
+  {
+    const g = groundQuickMatch(qm({ level: 2, supporting: [] }), cv, known)!;
+    check("a level with no quote at all is not evidence", g.match.level, 0);
+  }
+  check(
+    "a level of 0 with no quote is fine as it is",
+    groundQuickMatch(qm({ level: 0, supporting: [] }), cv, known)!.flags.length,
+    0,
+  );
+  check("an id nobody asked about is rejected", groundQuickMatch(qm({ requirementId: "R9" }), cv, known), null);
+  check("an unscored requirement counts as 0, not as missing", unscored(req("R4")).level, 0);
+
+  section("quick requirements must be in the posting");
+  {
+    const jd = "We need 5+ years of Python. Experience with Kubernetes is a plus.";
+    const t = target([
+      req("R1", { quote: "5+ years of Python" }),
+      req("R2", { quote: "Kubernetes is a plus" }),
+      req("R3", { quote: "a PhD in machine learning" }),
+      req("R1", { quote: "5+ years of Python" }),
+    ]);
+    const g = groundRequirements(t, jd);
+    check("ungrounded and duplicate requirements are dropped", g.target.requirements.map((r) => r.id), ["R1", "R2"]);
+    check("each drop is flagged", g.flags.length, 2);
+  }
+
+  section("both read modes share one scoring path");
+  {
+    const t = target([req("R1", { mustHave: true }), req("R2"), req("R3", { kind: "seniority" })]);
+    const ms = [match("R1", 3), match("R2", 1), match("R3", 0)];
+    const a = finishAssessment({ target: t, matches: ms, workAuth: [] });
+    const b = aggregate({ target: t, matches: ms, sameFunction: true, sameIndustry: false, domainOverlap: 0.5 });
+    check("same levels give the same verdict", a.verdict, b.verdict);
+    check("and the same percentage", a.carriesOver, b.carriesOver);
+    check("gaps are still routed — seniority cannot be shortcut", a.gaps.find((g) => g.requirementId === "R3")?.kind, "cannot_shortcut");
+  }
+
+  section("a quick read cannot spend without permission");
+  {
+    const saved = process.env.LLM_SPEND;
+    delete process.env.LLM_SPEND;
+    requireExplicitApproval(["node", "script"]);
+    let err = "";
+    try {
+      await runQuickRead({
+        snapshot: snapshotFromPaste("We need Python."),
+        docs: [{ id: "cv", text: "Python developer", pages: 1, coverage: 1, needsVision: [] } as never],
+      });
+    } catch (e) {
+      err = e instanceof Error ? e.message : String(e);
+    }
+    ok("it is blocked before any provider is touched", /blocked|spend/i.test(err));
+    if (saved !== undefined) process.env.LLM_SPEND = saved;
+  }
+
+  section("the read stream survives being cut anywhere");
+  {
+    const events = [
+      { type: "requirements", target: target([req("R1")]), mode: "quick" },
+      { type: "match", match: { ...match("R1", 2), reasoning: "naïve — ünïcödé ✓" } },
+      { type: "done", result: { mode: "quick" } },
+    ];
+    const bytes = new TextEncoder().encode(events.map((e) => JSON.stringify(e)).join("\n") + "\n");
+    // Split into 7-byte chunks: lands mid-line and mid-character.
+    const chunked = (b: Uint8Array, size: number) =>
+      new ReadableStream<Uint8Array>({
+        start(c) {
+          for (let i = 0; i < b.length; i += size) c.enqueue(b.slice(i, i + size));
+          c.close();
+        },
+      });
+    const got = [];
+    for await (const e of readEvents(chunked(bytes, 7))) got.push(e);
+    check("every event arrives, in order", got.map((e) => e.type), ["requirements", "match", "done"]);
+    check(
+      "a multi-byte character split across chunks is intact",
+      (got[1] as { match: RequirementMatch }).match.reasoning,
+      "naïve — ünïcödé ✓",
+    );
+
+    const cut = new TextEncoder().encode(JSON.stringify(events[0]) + "\n" + '{"type":"ma');
+    const got2 = [];
+    for await (const e of readEvents(chunked(cut, 5))) got2.push(e);
+    check(
+      "a stream cut mid-line ends in an error, never a silent finish",
+      got2.map((e) => e.type),
+      ["requirements", "error"],
+    );
+
+    const clean = new TextEncoder().encode(JSON.stringify(events[0]) + "\n");
+    const got3 = [];
+    for await (const e of readEvents(chunked(clean, 64))) got3.push(e);
+    check(
+      "and so does one cut cleanly between lines, before `done`",
+      got3.map((e) => e.type),
+      ["requirements", "error"],
+    );
+  }
+}
+
+quickTests()
+  .then(() => reportTests())
   .then(() => pdfTests())
   .then(() => {
     console.log(`\n${failed === 0 ? "✓" : "✗"} ${passed} passed, ${failed} failed`);

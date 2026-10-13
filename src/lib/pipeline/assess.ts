@@ -20,7 +20,27 @@ import { matchAll } from "./match";
  * happens to have.
  */
 
+/**
+ * What a read streams to the client as it goes, so the screen fills in rather
+ * than sitting on a spinner for the whole run. Order: `requirements` once the
+ * posting is read, then one `match` per requirement as it is scored, then
+ * `done` with the full result. `error` can arrive at any point and ends it.
+ */
+export type ReadEvent =
+  | { type: "requirements"; target: JobTarget; mode: ReadMode }
+  | { type: "match"; match: RequirementMatch }
+  | { type: "done"; result: ReadResult }
+  | { type: "error"; message: string };
+
+/**
+ * "detailed" is the reference read: per-requirement scoring on the strongest
+ * model. "quick" trades depth for an answer in well under a minute — see
+ * pipeline/quick.ts for exactly what it gives up.
+ */
+export type ReadMode = "quick" | "detailed";
+
 export type ReadResult = {
+  mode: ReadMode;
   target: JobTarget;
   assessment: Assessment;
   /** Surfaced so the UI can show which model produced what. */
@@ -32,9 +52,10 @@ export type ReadResult = {
   /**
    * Carried through so a side quest can be built later without re-running
    * extraction, and so its quotes are checked against the same sources this
-   * read was scored against.
+   * read was scored against. Absent on a quick read, which never extracts a
+   * profile — side quests need the detailed one.
    */
-  profile: CandidateProfile;
+  profile?: CandidateProfile;
   candidateText: string;
   jdText: string;
 };
@@ -141,8 +162,11 @@ export async function runRead(args: {
   /** Set when the user tells us; otherwise inferred conservatively. */
   sameFunction?: boolean;
   sameIndustry?: boolean;
+  /** Called as stages finish, for streaming. Optional: scripts ignore it. */
+  emit?: (e: ReadEvent) => void;
 }): Promise<ReadResult> {
   const { snapshot, docs, notes } = args;
+  const emit = args.emit ?? (() => {});
   const flags: ReadResult["flags"] = [];
   const models: Record<string, string> = {};
 
@@ -156,7 +180,12 @@ export async function runRead(args: {
   // fails there is no read to produce, and the first rejection should surface
   // as itself rather than be repackaged into a summary.
   const [jd, ev] = await Promise.all([
-    extractJobTarget(snapshot),
+    extractJobTarget(snapshot).then((jd) => {
+      // The requirements are useful on screen long before the CV extraction
+      // finishes, so they go out the moment they exist.
+      emit({ type: "requirements", target: jd.target, mode: "detailed" });
+      return jd;
+    }),
     extractCandidate(docs, notes),
   ]);
 
@@ -178,6 +207,7 @@ export async function runRead(args: {
     target: jd.target,
     profile: ev.profile,
     candidateSource,
+    onMatch: (match) => emit({ type: "match", match }),
   });
   const matches = results.map((r) => r.match);
   if (results[0]) models.match = results[0].modelSpec;
@@ -190,33 +220,18 @@ export async function runRead(args: {
     }
   }
 
-  // Domain overlap drives the distance band, so it is measured from the domain
-  // requirements specifically rather than from the overall score.
-  const domainReqs = jd.target.requirements.filter((r) => r.kind === "domain");
-  const byId = new Map(matches.map((m) => [m.requirementId, m]));
-  const domainOverlap = domainReqs.length
-    ? domainReqs.filter((r) => (byId.get(r.id)?.level ?? 0) >= 2).length /
-      domainReqs.length
-    : 0.5;
-
-  const scored = aggregate({
+  const scored = finishAssessment({
     target: jd.target,
     matches,
-    sameFunction: args.sameFunction ?? true,
-    sameIndustry: args.sameIndustry ?? false,
-    domainOverlap,
+    workAuth: ev.profile.workAuth,
+    sameFunction: args.sameFunction,
+    sameIndustry: args.sameIndustry,
   });
 
   return {
+    mode: "detailed",
     target: jd.target,
-    assessment: {
-      distance: scored.distance,
-      verdict: scored.verdict,
-      carriesOver: scored.carriesOver,
-      eligibility: checkEligibility(jd.target, ev.profile.workAuth),
-      matches,
-      gaps: deriveGaps(jd.target, matches),
-    },
+    assessment: scored,
     models,
     flags,
     fidelity: snapshot.fidelity,
@@ -224,5 +239,45 @@ export async function runRead(args: {
     profile: ev.profile,
     candidateText: candidateSource,
     jdText: snapshot.text,
+  };
+}
+
+/**
+ * Everything after scoring: distance, verdict, carry-over, eligibility, gaps.
+ * Pure arithmetic over the levels, shared by both read modes so a quick read
+ * and a detailed read with the same levels produce the same verdict.
+ */
+export function finishAssessment(args: {
+  target: JobTarget;
+  matches: RequirementMatch[];
+  workAuth: string[];
+  sameFunction?: boolean;
+  sameIndustry?: boolean;
+}): Assessment {
+  const { target, matches } = args;
+  // Domain overlap drives the distance band, so it is measured from the domain
+  // requirements specifically rather than from the overall score.
+  const domainReqs = target.requirements.filter((r) => r.kind === "domain");
+  const byId = new Map(matches.map((m) => [m.requirementId, m]));
+  const domainOverlap = domainReqs.length
+    ? domainReqs.filter((r) => (byId.get(r.id)?.level ?? 0) >= 2).length /
+      domainReqs.length
+    : 0.5;
+
+  const scored = aggregate({
+    target,
+    matches,
+    sameFunction: args.sameFunction ?? true,
+    sameIndustry: args.sameIndustry ?? false,
+    domainOverlap,
+  });
+
+  return {
+    distance: scored.distance,
+    verdict: scored.verdict,
+    carriesOver: scored.carriesOver,
+    eligibility: checkEligibility(target, args.workAuth),
+    matches,
+    gaps: deriveGaps(target, matches),
   };
 }

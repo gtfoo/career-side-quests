@@ -29,6 +29,8 @@ import { usePrintable } from "./usePrintable";
  */
 
 export type ReadResult = {
+  /** Absent on reads saved before quick mode existed; those were detailed. */
+  mode?: "quick" | "detailed";
   target: JobTarget;
   assessment: Assessment;
   models: Record<string, string>;
@@ -81,7 +83,7 @@ const GAP_COPY: Record<string, { label: string; tone: string }> = {
   },
 };
 
-function Track({ level }: { level: number }) {
+export function Track({ level }: { level: number }) {
   return (
     <span className="grid grid-cols-3 gap-[3px]" aria-label={`${level} of 3`}>
       {[0, 1, 2].map((i) => (
@@ -102,11 +104,14 @@ export function ReadScreen({
   result,
   onReset,
   onForget,
+  onRunDetailed,
 }: {
   result: ReadResult;
   onReset: () => void;
   /** Wipe everything held on this device, not just this read. */
   onForget?: () => void;
+  /** Offered on a quick read when the inputs are still on hand. */
+  onRunDetailed?: () => void;
 }) {
   const { target, assessment: a } = result;
   const verdict = VERDICT_COPY[a.verdict]!;
@@ -179,6 +184,24 @@ export function ReadScreen({
               {target.company ? ` — ${target.company}` : ""}
             </span>
             <h1 className="font-serif text-3xl font-semibold">Your read</h1>
+            {result.mode === "quick" && (
+              <span className="font-mono text-[11px] text-[var(--color-muted)]">
+                Quick read &mdash; one pass, so levels can run a little generous.
+                {onRunDetailed && (
+                  <>
+                    {" "}
+                    <button
+                      type="button"
+                      onClick={onRunDetailed}
+                      className="underline decoration-dotted underline-offset-2 hover:text-[var(--color-ink)]"
+                    >
+                      Run the detailed read
+                    </button>{" "}
+                    for the reference version.
+                  </>
+                )}
+              </span>
+            )}
           </div>
           {/* Named for the destination, not the mechanism. It opens the print
               dialog, where "Save as PDF" is the default destination on every
@@ -419,7 +442,13 @@ export function ReadScreen({
                 {/* Only project-shaped gaps get a build. A rewrite is ten
                     minutes of editing, and a gap that cannot be shortcut must
                     not be handed a weekend that will not fix it. */}
-                {g.kind === "project" && !briefs[g.requirementId] && (
+                {g.kind === "project" && !briefs[g.requirementId] && !result.profile && (
+                  <div className="col-span-3 -mt-1 font-mono text-[11px] text-[var(--color-faint)]">
+                    Side quests build on the evidence profile, which only the
+                    detailed read extracts.
+                  </div>
+                )}
+                {g.kind === "project" && !briefs[g.requirementId] && result.profile && (
                   <div className="col-span-3 -mt-1">
                     <button
                       type="button"

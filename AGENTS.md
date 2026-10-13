@@ -1,5 +1,29 @@
 # Working on Career Side Quests
 
+## This repo is a fork
+
+`gtfoo/eleven-labs-interview` is a fork of `gtfoo/career-side-quests`, carrying
+its full history, built to add a voice coach and mock interviews (ElevenLabs
+Agents) on top of the read. Everything below was written for the parent and
+still applies unless a section here says otherwise. Decisions made for the fork:
+
+- **No deploy yet.** The parent's `deploy.yml` reset the *parent's* checkout on
+  the droplet, so it was removed; CI runs tests and the build instead. The fork
+  needs its own host, port and service before it deploys anywhere, and that is
+  a box change — it goes to the droplet agent, not into a workflow file.
+- **Nothing personal is stored on the server.** The read already lives in the
+  browser (`src/lib/store/local.ts`); voice features follow that. The one
+  exception the owner approved: statements the user *explicitly ticks* after a
+  call, kept as short quotes and deleted with the read. Call transcripts are
+  deleted once the debrief is scored. The CV and job text are never stored.
+- **Quick read is the default** (see "Model choice is empirical").
+- **CV edits may keep numbers that are already in the original line.** New
+  numbers must still be `{{placeholders}}` — the rule is "never invent", and a
+  digit the user wrote is not invented.
+- **The result is framed as readiness, never odds.** The app can say how much
+  of the bar is evidenced and where; it has no hiring outcomes to calibrate a
+  probability against.
+
 ## Shared droplet contract
 
 Infra facts, the deploy lock, ownership, and the current phase are shared
@@ -155,6 +179,20 @@ empirical answer available — which came up when Jev was proposed and had to be
 declined partly on that ground. `npm run spike` and `npm run measure` compare
 runs and cost a model call each; a real eval set is unbuilt and is in
 `TASKS.md`.
+
+**The quick read is an owner decision, not a measured one (2026-10-13).** It is
+the default mode: requirements from the posting on a fast model, then every
+requirement scored in ONE streamed call straight against the CV text
+(`src/lib/pipeline/quick.ts`). It knowingly accepts the batch risks described
+on `matchBatch()` — halo, position, squeezed counter-evidence — in exchange for
+an answer in well under a minute instead of ~6. It is stricter than the
+detailed read in one way: an unfound quote is removed, not kept with a flag,
+and a level left without a grounded quote drops to 0. The detailed read is
+unchanged and remains the reference. Until the eval set exists, the check is
+the quick-vs-detailed comparison in `TASKS.md`; if quick drops counter-evidence
+badly, raise `QUICK_EFFORT` before shipping. The fast models (`FAST` in
+`src/lib/llm.ts`) are placeholders until `npm run measure -- --mode quick`
+times them.
 
 Preference order is **OpenAI → Anthropic → Google**. The first provider with a
 key becomes the primary; the next distinct one runs the adversarial pass. This

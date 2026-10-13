@@ -13,7 +13,7 @@ import { checkQuotes, withValidation } from "./validate";
  * quietly bends requirements toward whatever the candidate happens to have.
  */
 
-const JD_SYSTEM = `You extract the real hiring bar from a job description.
+export const JD_SYSTEM = `You extract the real hiring bar from a job description.
 
 Rules:
 - Every requirement must carry a "quote" copied EXACTLY from the description, character for character. If you cannot quote it, do not list it.

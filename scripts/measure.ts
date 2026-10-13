@@ -2,6 +2,7 @@
  * What does ONE read actually cost?
  *
  *   npm run measure -- --posting <url|file> --cv <file> [--github <handle>]
+ *                      [--mode quick|detailed]
  *
  * Runs a single realistic read — the shape a real user produces — and reports
  * tokens and dollars per stage. One run only: this answers "what does a user
@@ -17,7 +18,8 @@ import {
 } from "../src/lib/ingest/posting";
 import { readGithub } from "../src/lib/ingest/github";
 import { extractDocument, type SourceDoc } from "../src/lib/ingest/resume";
-import { runRead } from "../src/lib/pipeline/assess";
+import { runRead, type ReadEvent } from "../src/lib/pipeline/assess";
+import { runQuickRead } from "../src/lib/pipeline/quick";
 import { generateBrief } from "../src/lib/pipeline/quest";
 import { requireExplicitApproval } from "../src/lib/spend";
 import { ledger } from "../src/lib/usage";
@@ -70,9 +72,26 @@ async function main() {
     `  documents ${docs.length} (${inputChars.toLocaleString()} chars total)`,
   );
 
+  const mode = arg("mode") === "quick" ? "quick" : "detailed";
   const started = Date.now();
-  const result = await runRead({ snapshot, docs });
+  // When things first reach the screen matters as much as the total: a read
+  // that shows requirements at 8s and finishes at 40s feels nothing like one
+  // that shows a spinner for 40s.
+  const firsts: Partial<Record<ReadEvent["type"], number>> = {};
+  const emit = (e: ReadEvent) => {
+    firsts[e.type] ??= Date.now() - started;
+  };
+  const result =
+    mode === "quick"
+      ? await runQuickRead({ snapshot, docs, emit })
+      : await runRead({ snapshot, docs, emit });
   const seconds = ((Date.now() - started) / 1000).toFixed(1);
+  const at = (ms?: number) => (ms === undefined ? "—" : `${(ms / 1000).toFixed(1)}s`);
+
+  console.log(`\n── timing (${mode} read)`);
+  console.log(`  requirements on screen  ${at(firsts.requirements)}`);
+  console.log(`  first score on screen   ${at(firsts.match)}`);
+  console.log(`  complete                ${seconds}s`);
 
   console.log(`\n── result`);
   console.log(
@@ -85,7 +104,9 @@ async function main() {
   // most expensive stage in the pipeline.
   if (process.argv.includes("--quest")) {
     const gap = result.assessment.gaps.find((g) => g.kind === "project");
-    if (!gap) {
+    if (!result.profile) {
+      console.log("\n(--quest needs a detailed read: a quick read extracts no profile)");
+    } else if (!gap) {
       console.log("\n(no project-shaped gap in this read — nothing to build)");
     } else {
       const requirement = result.target.requirements.find(

@@ -1,0 +1,29 @@
+name: CI
+
+# This repo is a fork of career-side-quests. The parent's deploy workflow was
+# removed here: it SSHed into the droplet and reset the PARENT app's checkout,
+# and the fork has no deploy target of its own yet. Until it does, every push
+# gets the checks a contributor would run locally — `tsc` alone is not one of
+# them, because `next build` type-checks files it skips.
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # The constructing guard deploy.sh runs: a better-sqlite3 built for the
+      # wrong ABI only fails when a binding is actually constructed.
+      - run: node -e "new (require('better-sqlite3'))(':memory:').close()"
+      # No provider keys and no LLM_SPEND here: the suite must pass offline,
+      # and the spend gate guarantees nothing in it can reach a model.
+      - run: npm test
+      - run: npx tsc --noEmit
+      - run: npm run build

@@ -2,6 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import * as local from "@/lib/store/local";
+import type { ReadMode } from "@/lib/pipeline/assess";
+import { readEvents } from "@/lib/readStream";
+import type { JobTarget, RequirementMatch } from "@/lib/schema";
+import { ReadProgress } from "./ReadProgress";
 import { ReadScreen, type ReadResult } from "./ReadScreen";
 
 /**
@@ -140,6 +144,13 @@ export function StartForm() {
   const [reading, setReading] = useState(false);
   const [readErr, setReadErr] = useState<string | null>(null);
   const [result, setResult] = useState<ReadResult | null>(null);
+  const [readMode, setReadMode] = useState<ReadMode>("quick");
+  const [progress, setProgress] = useState<{
+    mode: ReadMode;
+    startedAt: number;
+    target: JobTarget | null;
+    matches: RequirementMatch[];
+  } | null>(null);
 
   const [restored, setRestored] = useState(false);
   const [canStore, setCanStore] = useState(true);
@@ -199,10 +210,12 @@ export function StartForm() {
     setRestored(false);
   }
 
-  async function runRead() {
+  async function runRead(modeOverride?: ReadMode) {
     if (!snapshot || !docs.length) return;
+    const mode = modeOverride ?? readMode;
     setReading(true);
     setReadErr(null);
+    setProgress({ mode, startedAt: Date.now(), target: null, matches: [] });
     try {
       // Links the user typed are evidence too, but they are not fetched yet —
       // pass them as notes so they at least reach the read rather than being
@@ -219,15 +232,34 @@ export function StartForm() {
           snapshot,
           docs: docs.map((d) => ({ id: d.filename, text: d.text })),
           notes: [notes, linkNotes].filter(Boolean).join("\n\n"),
+          mode,
         }),
       });
-      const data = await res.json();
-      if (data.ok) setResult(data.result);
-      else setReadErr(data.message);
+      // Refusals before the read starts (rate limit, bad input) come back as
+      // plain JSON, not a stream.
+      if (!res.ok || !res.body) {
+        const data = await res.json().catch(() => null);
+        setReadErr(data?.message ?? "The read failed to start. Try again.");
+        return;
+      }
+      for await (const e of readEvents(res.body)) {
+        if (e.type === "requirements") {
+          setProgress((p) => (p ? { ...p, target: e.target } : p));
+        } else if (e.type === "match") {
+          setProgress((p) =>
+            p ? { ...p, matches: [...p.matches, e.match] } : p,
+          );
+        } else if (e.type === "done") {
+          setResult(e.result as ReadResult);
+        } else if (e.type === "error") {
+          setReadErr(e.message);
+        }
+      }
     } catch {
       setReadErr("The read failed to complete. Try again.");
     } finally {
       setReading(false);
+      setProgress(null);
     }
   }
 
@@ -240,8 +272,20 @@ export function StartForm() {
           local.save({ result: undefined });
         }}
         onForget={forget}
+        onRunDetailed={
+          result.mode === "quick" && snapshot && docs.length
+            ? () => {
+                setResult(null);
+                void runRead("detailed");
+              }
+            : undefined
+        }
       />
     );
+  }
+
+  if (reading && progress) {
+    return <ReadProgress {...progress} />;
   }
 
   async function resolveTarget() {
@@ -670,21 +714,62 @@ export function StartForm() {
       </div>
 
       <div className="flex flex-col gap-3">
+        <div
+          role="radiogroup"
+          aria-label="How thorough"
+          className="flex flex-wrap gap-2"
+        >
+          {(
+            [
+              {
+                m: "quick",
+                label: "Quick read",
+                hint: "Under a minute. One pass over every requirement.",
+              },
+              {
+                m: "detailed",
+                label: "Detailed read",
+                hint: "Several minutes. Each requirement scored separately, on the strongest model.",
+              },
+            ] as const
+          ).map((o) => (
+            <label
+              key={o.m}
+              className={`flex max-w-[300px] cursor-pointer items-start gap-2.5 border p-3 ${
+                readMode === o.m
+                  ? "border-[var(--color-carry)] bg-[var(--color-carry)]/8"
+                  : "border-[var(--color-rule)] hover:border-[var(--color-muted)]"
+              }`}
+            >
+              <input
+                type="radio"
+                name="readMode"
+                checked={readMode === o.m}
+                onChange={() => setReadMode(o.m)}
+                className="mt-0.5 h-3.5 w-3.5 accent-[var(--color-carry)]"
+              />
+              <span className="text-sm">
+                {o.label}
+                <small className="mt-0.5 block text-xs text-[var(--color-muted)]">
+                  {o.hint}
+                </small>
+              </span>
+            </label>
+          ))}
+        </div>
         <div className="flex flex-wrap items-center gap-4">
           <button
             type="button"
-            onClick={runRead}
+            onClick={() => void runRead()}
             disabled={!ready || reading}
             className="border border-[var(--color-ink)] bg-[var(--color-ink)] px-6 py-3 font-mono text-xs uppercase tracking-wider text-[var(--color-paper)] hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-40"
           >
             {reading ? "Reading…" : "Read my position"}
           </button>
           <small className="font-mono text-[11px] text-[var(--color-faint)]">
-            {reading
-              ? "Scoring each requirement separately — this takes a minute"
-              : ready
-                ? "About a minute · nothing is kept after the read"
-                : "Add a target and at least one document to continue"}
+            {ready
+              ? "Nothing is kept on our server after the read"
+              : "Add a target and at least one document to continue"}
           </small>
         </div>
 
