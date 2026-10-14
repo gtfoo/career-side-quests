@@ -4,6 +4,7 @@
   "recruiter": "agent_1101m4vx09mgen89aqka4ff2r29n",
   "tools": {
     "focus_requirement": "tool_5501m4vwzyn2ej8tsxm46m215aqy",
-    "propose_cv_edit": "tool_7401m4x9nf8be9ntdwe9yc4fwxqe"
+    "propose_cv_edit": "tool_7401m4x9nf8be9ntdwe9yc4fwxqe",
+    "note_evidence": "tool_1601m4xbm8gwfqvawag8wtb6vf7k"
   }
 }
