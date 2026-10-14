@@ -10,6 +10,8 @@ import {
 import * as local from "@/lib/store/local";
 import { Track, type ReadResult } from "../ReadScreen";
 import { cleanCaption } from "@/lib/voice/captions";
+import { applyEdits, checkEdit, cvOnly, locate, type CvEdit } from "@/lib/voice/cvEdit";
+import { CvPanel } from "./CvPanel";
 import { Orb } from "../voice/Orb";
 import { VoiceConsent } from "../voice/VoiceConsent";
 
@@ -70,8 +72,16 @@ function Room({
   signedIn: boolean;
 }) {
   const { target, assessment: a } = read;
+  const byId = new Map(a.matches.map((m) => [m.requirementId, m]));
+  const reqs = target.requirements.filter((r) => r.kind !== "eligibility");
   const [focused, setFocused] = useState<string | null>(null);
   const [consented, setConsented] = useState(false);
+  const [tab, setTab] = useState<"reqs" | "cv">("reqs");
+  const cv = read.candidateText ? cvOnly(read.candidateText) : null;
+  // Edits belong to the read they were made against; a new read starts clean.
+  const readKey = `${read.capturedAt}|${read.target.title}`;
+  const [edits, setEdits] = useState<CvEdit[]>([]);
+  const [focusEdit, setFocusEdit] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   const rows = useRef<Record<string, HTMLDivElement | null>>({});
@@ -80,8 +90,61 @@ function Room({
   const { startSession, endSession } = useConversationControls();
 
   useEffect(() => {
-    setConsented(Boolean(local.load()?.voiceConsentAt));
-  }, []);
+    const saved = local.load();
+    setConsented(Boolean(saved?.voiceConsentV2At));
+    if (saved?.cvEdits?.readKey === readKey) setEdits(saved.cvEdits.edits);
+  }, [readKey]);
+
+  function saveEdits(next: CvEdit[]) {
+    setEdits(next);
+    local.save({ cvEdits: { readKey, edits: next } });
+  }
+
+  // The coach proposes; plain code decides whether it is shown. The reply is
+  // what the coach hears back, so a refusal says exactly what to fix.
+  useConversationClientTool(
+    "propose_cv_edit",
+    (p: { original?: string; proposed?: string; requirement_id?: string }) => {
+      if (!cv) return "Not shown: the CV text is not available for this read.";
+      const original = String(p?.original ?? "");
+      const proposed = String(p?.proposed ?? "");
+      const verdict = checkEdit(cv, original, proposed);
+      if (!verdict.ok) return `Not shown. ${verdict.reason}`;
+      const edit: CvEdit = {
+        id: `e${Date.now()}`,
+        original,
+        proposed: proposed.trim(),
+        requirementId: p?.requirement_id,
+        status: "proposed",
+      };
+      // A new proposal for the same line replaces one still under review.
+      const at = locate(cv, original);
+      const kept = edits.filter(
+        (e) => !(e.status === "proposed" && JSON.stringify(locate(cv, e.original)) === JSON.stringify(at)),
+      );
+      saveEdits([...kept, edit]);
+      setTab("cv");
+      setFocusEdit(edit.id);
+      return "Shown on their screen in place, with accept and reject buttons. Read the new line out and ask whether it says what they did.";
+    },
+  );
+
+  function decide(id: string, status: "accepted" | "rejected") {
+    saveEdits(edits.map((e) => (e.id === id ? { ...e, status } : e)));
+  }
+
+  // Put the accepted edits into the CV the read is run on, and run it again.
+  // The documents live in this browser, so this is a local rewrite plus a
+  // hand-off to the start screen — nothing goes to the server until the read.
+  function rerun() {
+    const saved = local.load();
+    const docs = saved?.docs ?? [];
+    const accepted = edits.filter((e) => e.status === "accepted");
+    if (!docs.length || !accepted.length) return;
+    const nextDocs = docs.map((d) => ({ ...d, text: applyEdits(d.text, accepted) }));
+    local.save({ docs: nextDocs, result: undefined, rerun: true });
+    window.location.assign("/");
+  }
   useEffect(() => {
     captionsEnd.current?.scrollIntoView({ block: "nearest" });
   }, [captions.length]);
@@ -91,10 +154,18 @@ function Room({
   // should not derail the call.
   useConversationClientTool("focus_requirement", (p: { requirement_id?: string }) => {
     const id = String(p?.requirement_id ?? "").trim().toUpperCase();
-    if (!rows.current[id]) return;
+    if (!reqs.some((r) => r.id === id)) return;
+    setTab("reqs");
     setFocused(id);
-    rows.current[id]?.scrollIntoView({ behavior: "smooth", block: "center" });
   });
+
+  // Scroll after render, so it also works when the CV tab was showing and the
+  // requirement rows are only just mounting.
+  useEffect(() => {
+    if (focused && tab === "reqs") {
+      rows.current[focused]?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }, [focused, tab]);
 
   async function start() {
     setErr(null);
@@ -116,7 +187,12 @@ function Room({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           kind: "coach",
-          read: { mode: read.mode, target: read.target, assessment: read.assessment },
+          read: {
+            mode: read.mode,
+            target: read.target,
+            assessment: read.assessment,
+            candidateText: read.candidateText,
+          },
         }),
       });
       const data = await res.json().catch(() => null);
@@ -134,9 +210,6 @@ function Room({
     }
   }
 
-  const byId = new Map(a.matches.map((m) => [m.requirementId, m]));
-  const reqs = target.requirements.filter((r) => r.kind !== "eligibility");
-
   return (
     <div className="grid grid-cols-[1fr_380px] items-start gap-6">
       {/* ------------------------------------------------------- the read */}
@@ -148,6 +221,39 @@ function Room({
           </span>
           <h1 className="font-serif text-3xl font-semibold">Talk it through</h1>
         </div>
+        <div role="tablist" className="flex gap-1">
+          {(
+            [
+              ["reqs", "Requirements"],
+              ...(cv ? [["cv", `Your CV${edits.filter((e) => e.status === "proposed").length ? " · edit to review" : ""}`]] : []),
+            ] as Array<["reqs" | "cv", string]>
+          ).map(([k, label]) => (
+            <button
+              key={k}
+              role="tab"
+              aria-selected={tab === k}
+              type="button"
+              onClick={() => setTab(k)}
+              className={`border-b-2 px-3 py-1.5 font-mono text-[11px] uppercase tracking-wider ${
+                tab === k
+                  ? "border-[var(--color-ink)] text-[var(--color-ink)]"
+                  : "border-transparent text-[var(--color-faint)] hover:text-[var(--color-ink)]"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {tab === "cv" && cv ? (
+          <CvPanel
+            cv={cv}
+            edits={edits}
+            focusId={focusEdit}
+            onAccept={(id) => decide(id, "accepted")}
+            onReject={(id) => decide(id, "rejected")}
+            onRerun={rerun}
+          />
+        ) : (
         <div className="border border-[var(--color-rule)] bg-[var(--color-surface)]">
           {reqs.map((r) => {
             const m = byId.get(r.id);
@@ -188,6 +294,7 @@ function Room({
             );
           })}
         </div>
+        )}
       </section>
 
       {/* ------------------------------------------------------- the call */}
@@ -197,7 +304,7 @@ function Room({
         {!consented ? (
           <VoiceConsent
             onAccept={() => {
-              local.save({ voiceConsentAt: new Date().toISOString() });
+              local.save({ voiceConsentV2At: new Date().toISOString() });
               setConsented(true);
             }}
           />

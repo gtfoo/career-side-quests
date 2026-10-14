@@ -153,6 +153,8 @@ export function StartForm() {
   } | null>(null);
 
   const [restored, setRestored] = useState(false);
+  // Set when the coach screen hands back an edited CV to be read again.
+  const [autoRun, setAutoRun] = useState(false);
   const [canStore, setCanStore] = useState(true);
 
   // Dev-only: `?preview=1` renders the read screen from a fixture, so layout
@@ -181,6 +183,7 @@ export function StartForm() {
     if (saved.links) setLinks(saved.links);
     if (saved.notes) setNotes(saved.notes);
     if (saved.result) setResult(saved.result as ReadResult);
+    if (saved.rerun) setAutoRun(true);
     setRestored(true);
   }, []);
 
@@ -193,6 +196,17 @@ export function StartForm() {
   useEffect(() => {
     if (result) local.save({ result });
   }, [result]);
+
+  // Runs once the restored posting and documents are in state, so the read
+  // uses the edited CV. The flag is cleared first: a failed read must not
+  // re-run itself on every refresh.
+  useEffect(() => {
+    if (!autoRun || !snapshot || !docs.length) return;
+    setAutoRun(false);
+    local.save({ rerun: false });
+    void runRead();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoRun, snapshot, docs]);
 
   /** Wipe everything held on this device. */
   function forget() {

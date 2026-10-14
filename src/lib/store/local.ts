@@ -60,6 +60,16 @@ export type StoredState = {
   progress?: string[];
   /** When the user accepted the voice-call disclosure, so it is shown once. */
   voiceConsentAt?: string;
+  /**
+   * Accepted the second disclosure, which adds that the CV text goes to the
+   * call. A separate field so everyone who agreed to the first one is asked
+   * again: they agreed to less.
+   */
+  voiceConsentV2At?: string;
+  /** CV edits from coach calls, tied to the read they were made against. */
+  cvEdits?: { readKey: string; edits: import("@/lib/voice/cvEdit").CvEdit[] };
+  /** Set when the coach screen asks the start screen to re-run the read. */
+  rerun?: boolean;
 };
 
 /**

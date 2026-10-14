@@ -1,0 +1,24 @@
+{
+  "type": "client",
+  "name": "propose_cv_edit",
+  "description": "Show a rewrite of one existing line of the user's CV on their screen, in place, for them to accept or reject. Use it once you and the user have worked out better wording together. The tool checks the edit and replies whether it was shown; if it was not, the reply says why, so fix that and try again.",
+  "expects_response": true,
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "original": {
+        "type": "string",
+        "description": "The existing line from the CV, copied exactly as it appears between <cv> and </cv>. Copy a whole bullet or sentence, not a fragment."
+      },
+      "proposed": {
+        "type": "string",
+        "description": "The rewritten line. Keep any numbers that are already in the original line. Never add a new number, figure or date: write a {{placeholder}} such as {{n}}% or {{team size}} for the user to fill in."
+      },
+      "requirement_id": {
+        "type": "string",
+        "description": "The requirement this edit helps with, e.g. R3, if there is one."
+      }
+    },
+    "required": ["original", "proposed"]
+  }
+}

@@ -14,16 +14,18 @@ export function VoiceConsent({ onAccept }: { onAccept: () => void }) {
       <ul className="flex list-disc flex-col gap-1.5 pl-5 text-[13px] leading-relaxed">
         <li>You&rsquo;ll be talking to an AI, not a person.</li>
         <li>
-          Your voice and a summary of your read go to ElevenLabs, which runs the
-          call, and to the AI model behind it (Anthropic&rsquo;s Claude).
+          Your voice, your read and your CV text go to ElevenLabs, which runs
+          the call, and to the AI model behind it (Anthropic&rsquo;s Claude),
+          so the coach can suggest rewrites of your actual lines.
         </li>
         <li>
           The calls run in zero-retention mode: ElevenLabs is set not to keep
           recordings or transcripts.
         </li>
         <li>
-          The live captions stay in this browser. Nothing from the call is
-          stored on our server, and deleting your read here deletes them too.
+          The live captions and any CV edits stay in this browser. Nothing from
+          the call is stored on our server, and deleting your read here deletes
+          them too.
         </li>
       </ul>
       <button

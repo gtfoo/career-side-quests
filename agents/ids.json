@@ -3,6 +3,7 @@
   "coach": "agent_7801m4vx087aeezb5hdn45n8crd1",
   "recruiter": "agent_1101m4vx09mgen89aqka4ff2r29n",
   "tools": {
-    "focus_requirement": "tool_5501m4vwzyn2ej8tsxm46m215aqy"
+    "focus_requirement": "tool_5501m4vwzyn2ej8tsxm46m215aqy",
+    "propose_cv_edit": "tool_7401m4x9nf8be9ntdwe9yc4fwxqe"
   }
 }

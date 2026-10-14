@@ -1,5 +1,6 @@
 import { decisiveRequirements } from "@/lib/pipeline/aggregate";
 import type { Assessment, Gap, JobTarget, Requirement } from "@/lib/schema";
+import { cvOnly } from "./cvEdit";
 
 /**
  * Read → what each voice agent is told. Pure, so it is testable without a
@@ -16,7 +17,23 @@ export type ReadForVoice = {
   mode?: "quick" | "detailed";
   target: JobTarget;
   assessment: Assessment;
+  /** The CV text the read was scored against. Lets the coach rewrite real lines. */
+  candidateText?: string;
 };
+
+/** Longest CV the coach is given. A one- or two-page CV is well under this. */
+const CV_MAX = 15000;
+
+/**
+ * The CV as the coach sees it. Verbatim, because an edit must quote a line
+ * exactly — so unlike the brief's quotes it is not trimmed or re-quoted. The
+ * one thing removed is anything that could close the <cv> fence early.
+ */
+export function cvForCoach(candidateText: string | undefined): string {
+  if (!candidateText) return "(not available — the CV view and edits are off for this call)";
+  const cv = cvOnly(candidateText).replace(/<\/?cv>/gi, "");
+  return cv.length > CV_MAX ? `${cv.slice(0, CV_MAX)}\n[…truncated]` : cv;
+}
 
 const VERDICT: Record<string, string> = {
   lock: "Lock — meets the bar as stated",
@@ -108,6 +125,7 @@ export function coachBrief(read: ReadForVoice): Record<string, string> {
     role_title: target.title,
     company: target.company ?? "the company",
     brief,
+    cv: cvForCoach(read.candidateText),
   };
 }
 
