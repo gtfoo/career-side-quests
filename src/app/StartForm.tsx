@@ -155,6 +155,11 @@ export function StartForm() {
   const [restored, setRestored] = useState(false);
   // Set when the coach screen hands back an edited CV to be read again.
   const [autoRun, setAutoRun] = useState(false);
+  const [pendingRecheck, setPendingRecheck] = useState<{
+    target: unknown;
+    previous: Record<string, number>;
+    spoken: string[];
+  } | null>(null);
   const [canStore, setCanStore] = useState(true);
 
   // Dev-only: `?preview=1` renders the read screen from a fixture, so layout
@@ -184,6 +189,7 @@ export function StartForm() {
     if (saved.notes) setNotes(saved.notes);
     if (saved.result) setResult(saved.result as ReadResult);
     if (saved.rerun) setAutoRun(true);
+    if (saved.recheck) setPendingRecheck(saved.recheck);
     setRestored(true);
   }, []);
 
@@ -203,8 +209,8 @@ export function StartForm() {
   useEffect(() => {
     if (!autoRun || !snapshot || !docs.length) return;
     setAutoRun(false);
-    local.save({ rerun: false });
-    void runRead();
+    local.save({ rerun: false, recheck: undefined });
+    void runRead(undefined, pendingRecheck ?? undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoRun, snapshot, docs]);
 
@@ -224,9 +230,14 @@ export function StartForm() {
     setRestored(false);
   }
 
-  async function runRead(modeOverride?: ReadMode) {
+  async function runRead(
+    modeOverride?: ReadMode,
+    recheck?: { target: unknown; previous: Record<string, number>; spoken: string[] },
+  ) {
     if (!snapshot || !docs.length) return;
-    const mode = modeOverride ?? readMode;
+    // A re-check is always quick: it reuses the earlier requirements, which
+    // only the quick read accepts, so before and after compare like for like.
+    const mode = recheck ? "quick" : (modeOverride ?? readMode);
     setReading(true);
     setReadErr(null);
     setProgress({ mode, startedAt: Date.now(), target: null, matches: [] });
@@ -247,6 +258,7 @@ export function StartForm() {
           docs: docs.map((d) => ({ id: d.filename, text: d.text })),
           notes: [notes, linkNotes].filter(Boolean).join("\n\n"),
           mode,
+          ...(recheck ? { target: recheck.target, spoken: recheck.spoken } : {}),
         }),
       });
       // Refusals before the read starts (rate limit, bad input) come back as
@@ -264,7 +276,11 @@ export function StartForm() {
             p ? { ...p, matches: [...p.matches, e.match] } : p,
           );
         } else if (e.type === "done") {
-          setResult(e.result as ReadResult);
+          setResult(
+            recheck
+              ? { ...(e.result as ReadResult), previous: recheck.previous, spoken: recheck.spoken }
+              : (e.result as ReadResult),
+          );
         } else if (e.type === "error") {
           setReadErr(e.message);
         }

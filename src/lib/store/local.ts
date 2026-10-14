@@ -70,6 +70,17 @@ export type StoredState = {
   cvEdits?: { readKey: string; edits: import("@/lib/voice/cvEdit").CvEdit[] };
   /** Set when the coach screen asks the start screen to re-run the read. */
   rerun?: boolean;
+  /**
+   * Things the user said in coach calls that the coach noted as evidence,
+   * with whether the user ticked each to keep. Only ticked ones are ever
+   * scored. Tied to the read they were said against.
+   */
+  spoken?: {
+    readKey: string;
+    items: Array<{ id: string; quote: string; requirementId?: string; ticked: boolean }>;
+  };
+  /** What a re-check carries to the start screen: the bar to reuse, the levels before, and the ticked statements. */
+  recheck?: { target: unknown; previous: Record<string, number>; spoken: string[] };
 };
 
 /**

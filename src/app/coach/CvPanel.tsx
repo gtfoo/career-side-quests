@@ -90,10 +90,10 @@ export function CvPanel({
           type="button"
           onClick={onRerun}
           disabled={!accepted}
-          title={accepted ? "Apply the accepted edits to your CV and run the read again" : "Accept an edit first"}
+          title={accepted ? "Apply the accepted edits to your CV and re-check against the same requirements" : "Accept an edit first"}
           className="border border-[var(--color-ink)] bg-[var(--color-ink)] px-3 py-1.5 font-mono text-[10px] uppercase tracking-wider text-[var(--color-paper)] hover:opacity-85 disabled:opacity-40"
         >
-          Re-run the read with these edits
+          Re-check my fit with these edits
         </button>
       </div>
 

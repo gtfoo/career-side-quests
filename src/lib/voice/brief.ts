@@ -84,7 +84,8 @@ export function coachBrief(read: ReadForVoice): Record<string, string> {
       return `- ${r.id} ${r.text}${q ? ` — evidence: ${fence(q)}` : ""}`;
     });
 
-  const decisive = decisiveGaps(read).map((id) => {
+  // The same two the read screen leads with, so the call and the page agree.
+  const decisive = decisiveGaps(read, 2).map((id) => {
     const r = byId.get(id)!;
     const m = matchOf(id);
     const g = gapOf(id);
@@ -113,7 +114,7 @@ export function coachBrief(read: ReadForVoice): Record<string, string> {
     "STRENGTHS (level 3):",
     ...(strengths.length ? strengths : ["- none at level 3"]),
     "",
-    "DECISIVE GAPS (discuss these, in this order):",
+    "WHAT DECIDES THIS APPLICATION (the two the user's screen leads with; most decisive first):",
     ...(decisive.length ? decisive : ["- none — every requirement is evidenced"]),
     "",
     "ALL REQUIREMENTS (id | required? | level 0-3 | requirement):",

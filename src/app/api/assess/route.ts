@@ -4,6 +4,7 @@ import { snapshotFromPaste, type PostingSnapshot } from "@/lib/ingest/posting";
 import { fromPlainText } from "@/lib/ingest/resume";
 import { runRead, type ReadEvent, type ReadMode } from "@/lib/pipeline/assess";
 import { runQuickRead } from "@/lib/pipeline/quick";
+import type { JobTarget } from "@/lib/schema";
 
 /**
  * Run a read, streaming it as NDJSON — one ReadEvent per line.
@@ -45,6 +46,10 @@ export async function POST(request: Request) {
     docs?: { id: string; text: string }[];
     notes?: string;
     mode?: ReadMode;
+    /** A re-check: the earlier read's requirements, reused (quick mode). */
+    target?: JobTarget;
+    /** Call statements the user ticked to keep. */
+    spoken?: string[];
   };
 
   if (!body.snapshot?.text) {
@@ -70,6 +75,12 @@ export async function POST(request: Request) {
   // Quick is the default: it is what the product leads with. Detailed is the
   // reference read, asked for explicitly.
   const mode: ReadMode = body.mode === "detailed" ? "detailed" : "quick";
+  // Bounded: these are the user's own statements, a few sentences each.
+  const spoken = Array.isArray(body.spoken)
+    ? body.spoken.filter((x): x is string => typeof x === "string").slice(0, 30).map((x) => x.slice(0, 600))
+    : undefined;
+  const target =
+    body.target && Array.isArray(body.target.requirements) ? body.target : undefined;
 
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
@@ -88,8 +99,16 @@ export async function POST(request: Request) {
       try {
         const result =
           mode === "quick"
-            ? await runQuickRead({ ...args, emit })
-            : await runRead({ ...args, emit });
+            ? await runQuickRead({ ...args, target, spoken, emit })
+            : await runRead({
+                ...args,
+                // The detailed read extracts evidence from notes, so spoken
+                // statements join them, labelled. It does not reuse a target.
+                notes: [args.notes, spoken?.length ? `Said in a coach call:\n${spoken.join("\n")}` : ""]
+                  .filter(Boolean)
+                  .join("\n\n"),
+                emit,
+              });
         emit({ type: "done", result });
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);

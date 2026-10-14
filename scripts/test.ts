@@ -50,6 +50,7 @@ import { checkBrief } from "../src/lib/pipeline/quest";
 import {
   groundQuickMatch,
   groundRequirements,
+  spokenBlock,
   runQuickRead,
   unscored,
   type QuickMatch,
@@ -1273,6 +1274,20 @@ async function quickTests() {
   check("an id nobody asked about is rejected", groundQuickMatch(qm({ requirementId: "R9" }), cv, known), null);
   check("an unscored requirement counts as 0, not as missing", unscored(req("R4")).level, 0);
 
+  section("what the user said in a call is evidence, and labelled as said, not written");
+  {
+    const spoken = spokenBlock(["  I supported the Greater China market for over four years in Mandarin.  ", "", "I'm effectively bilingual."]);
+    check("ticked statements become one source, blanks dropped", spoken, "I supported the Greater China market for over four years in Mandarin.\nI'm effectively bilingual.");
+    const source = `${cv}\n\n### source: said in the coach call\n${spoken}`;
+    const fromCall = groundQuickMatch(qm({ supporting: [{ quote: "supported the Greater China market for over four years in Mandarin" }] }), source, known, spoken)!;
+    check("a quote found only in the call is labelled as spoken", fromCall.match.supporting[0]!.atomId, "CALL");
+    check("and still counts — it is real evidence", fromCall.match.level, 3);
+    const fromCv = groundQuickMatch(qm({}), source, known, spoken)!;
+    check("a quote on the CV stays labelled as the CV", fromCv.match.supporting[0]!.atomId, "CV");
+    const invented = groundQuickMatch(qm({ supporting: [{ quote: "I led the APAC Mandarin team of twenty" }] }), source, known, spoken)!;
+    check("and words nobody said or wrote still score nothing", invented.match.level, 0);
+  }
+
   section("quick requirements must be in the posting");
   {
     const jd = "We need 5+ years of Python. Experience with Kubernetes is a plus.";
@@ -1415,6 +1430,10 @@ function voiceTests() {
     );
     const edit = JSON.parse(readFileSync(join("agents", "tools", "propose_cv_edit.json"), "utf8"));
     ok("and the CV-edit tool too", room.includes(`"${edit.name}"`));
+    const note = JSON.parse(readFileSync(join("agents", "tools", "note_evidence.json"), "utf8"));
+    ok("and the note-evidence tool", room.includes(`"${note.name}"`) && note.expects_response === true);
+    const coachCfg = JSON.parse(readFileSync(join("agents", "coach.json"), "utf8"));
+    ok("the coach is given all three tools", coachCfg.conversation_config.agent.prompt.tool_ids.length === 3);
     ok("which waits for its answer, so a refused edit reaches the coach", edit.expects_response === true);
   }
 

@@ -12,6 +12,8 @@ import { Track, type ReadResult } from "../ReadScreen";
 import { cleanCaption } from "@/lib/voice/captions";
 import { applyEdits, checkEdit, cvOnly, locate, type CvEdit } from "@/lib/voice/cvEdit";
 import { CvPanel } from "./CvPanel";
+import { isGrounded } from "@/lib/pipeline/validate";
+import { decisiveRequirements } from "@/lib/pipeline/aggregate";
 import { Orb } from "../voice/Orb";
 import { VoiceConsent } from "../voice/VoiceConsent";
 
@@ -73,7 +75,16 @@ function Room({
 }) {
   const { target, assessment: a } = read;
   const byId = new Map(a.matches.map((m) => [m.requirementId, m]));
-  const reqs = target.requirements.filter((r) => r.kind !== "eligibility");
+  // The two the read screen leads with come first here too, marked, so the
+  // call, the page and the coach's brief all start from the same two.
+  const decisiveIds = decisiveRequirements(target, a.matches).slice(0, 2);
+  const reqs = target.requirements
+    .filter((r) => r.kind !== "eligibility")
+    .sort((x, y) => {
+      const ix = decisiveIds.indexOf(x.id);
+      const iy = decisiveIds.indexOf(y.id);
+      return (ix === -1 ? 9 : ix) - (iy === -1 ? 9 : iy);
+    });
   const [focused, setFocused] = useState<string | null>(null);
   const [consented, setConsented] = useState(false);
   const [tab, setTab] = useState<"reqs" | "cv">("reqs");
@@ -81,6 +92,8 @@ function Room({
   // Edits belong to the read they were made against; a new read starts clean.
   const readKey = `${read.capturedAt}|${read.target.title}`;
   const [edits, setEdits] = useState<CvEdit[]>([]);
+  type Spoken = { id: string; quote: string; requirementId?: string; ticked: boolean };
+  const [spoken, setSpoken] = useState<Spoken[]>([]);
   const [focusEdit, setFocusEdit] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
@@ -93,7 +106,33 @@ function Room({
     const saved = local.load();
     setConsented(Boolean(saved?.voiceConsentV2At));
     if (saved?.cvEdits?.readKey === readKey) setEdits(saved.cvEdits.edits);
+    if (saved?.spoken?.readKey === readKey) setSpoken(saved.spoken.items);
   }, [readKey]);
+
+  function saveSpoken(next: Spoken[]) {
+    setSpoken(next);
+    local.save({ spoken: { readKey, items: next } });
+  }
+
+  // The coach notes evidence in the user's own words; plain code checks the
+  // words were actually said by the user in this call — never the coach's
+  // paraphrase, never something the coach said.
+  useConversationClientTool(
+    "note_evidence",
+    (p: { quote?: string; requirement_id?: string }) => {
+      const quote = String(p?.quote ?? "").trim();
+      const said = captions.filter((c) => c.role === "user").map((c) => c.text).join("\n");
+      if (!isGrounded(quote, said)) {
+        return "Not noted: those words were not found in what they said. Quote their own words exactly, a sentence or two.";
+      }
+      if (spoken.some((x) => x.quote.toLowerCase() === quote.toLowerCase())) {
+        return "Already noted.";
+      }
+      const id = String(p?.requirement_id ?? "").trim().toUpperCase() || undefined;
+      saveSpoken([...spoken, { id: `s${Date.now()}`, quote, requirementId: id, ticked: false }]);
+      return "Noted on their screen. They tick it to keep it; ticked notes count as evidence when they re-check their fit. Mention it in a few words, not more.";
+    },
+  );
 
   function saveEdits(next: CvEdit[]) {
     setEdits(next);
@@ -133,21 +172,31 @@ function Room({
     saveEdits(edits.map((e) => (e.id === id ? { ...e, status } : e)));
   }
 
-  // Put the accepted edits into the CV the read is run on, and run it again.
-  // The documents live in this browser, so this is a local rewrite plus a
-  // hand-off to the start screen — nothing goes to the server until the read.
-  function rerun() {
+  // Re-check: accepted edits go into the CV stored in this browser, ticked
+  // statements travel as evidence, and the earlier read's requirements are
+  // reused so the comparison is like for like. Nothing reaches the server
+  // until the read itself.
+  const accepted = edits.filter((e) => e.status === "accepted");
+  const ticked = spoken.filter((x) => x.ticked).map((x) => x.quote);
+  function recheck() {
     const saved = local.load();
     const docs = saved?.docs ?? [];
-    const accepted = edits.filter((e) => e.status === "accepted");
-    if (!docs.length || !accepted.length) return;
-    const nextDocs = docs.map((d) => ({ ...d, text: applyEdits(d.text, accepted) }));
-    local.save({ docs: nextDocs, result: undefined, rerun: true });
+    if (!docs.length || (!accepted.length && !ticked.length)) return;
+    const nextDocs = accepted.length
+      ? docs.map((d) => ({ ...d, text: applyEdits(d.text, accepted) }))
+      : docs;
+    const previous = Object.fromEntries(a.matches.map((m) => [m.requirementId, m.level]));
+    local.save({
+      docs: nextDocs,
+      // Accepted edits are now part of the CV itself; keeping them would
+      // count them as pending again and re-apply nothing.
+      cvEdits: { readKey, edits: edits.filter((e) => e.status !== "accepted") },
+      result: undefined,
+      rerun: true,
+      recheck: { target: read.target, previous, spoken: ticked },
+    });
     window.location.assign("/");
   }
-  useEffect(() => {
-    captionsEnd.current?.scrollIntoView({ block: "nearest" });
-  }, [captions.length]);
 
   // The screen follows the conversation. Unknown ids are ignored rather than
   // reported back: the agent is told not to mention the tool, and a stray id
@@ -251,7 +300,7 @@ function Room({
             focusId={focusEdit}
             onAccept={(id) => decide(id, "accepted")}
             onReject={(id) => decide(id, "rejected")}
-            onRerun={rerun}
+            onRerun={recheck}
           />
         ) : (
         <div className="border border-[var(--color-rule)] bg-[var(--color-surface)]">
@@ -270,7 +319,14 @@ function Room({
               >
                 <div className="grid grid-cols-[40px_1fr_110px_40px] items-center gap-3">
                   <span className="font-mono text-[11px] text-[var(--color-faint)]">{r.id}</span>
-                  <span className="text-sm">{r.text}</span>
+                  <span className="text-sm">
+                    {r.text}
+                    {decisiveIds.includes(r.id) && (
+                      <span className="ml-2 font-mono text-[10px] uppercase tracking-wider text-[var(--color-gap)]">
+                        decides it
+                      </span>
+                    )}
+                  </span>
                   <Track level={m?.level ?? 0} />
                   <span className="text-right font-mono text-[11px]">
                     <b>{m?.level ?? 0}</b>/3
@@ -328,6 +384,56 @@ function Room({
               </span>
             )}
           </>
+        )}
+
+        {spoken.length > 0 && (
+          <div className="flex flex-col gap-2 border-t border-[var(--color-rule)] pt-4">
+            <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--color-faint)]">
+              What you told the coach · tick what to keep
+            </span>
+            {spoken.map((x) => (
+              <label key={x.id} className="flex cursor-pointer items-start gap-2 text-[13px] leading-snug">
+                <input
+                  type="checkbox"
+                  checked={x.ticked}
+                  onChange={() =>
+                    saveSpoken(spoken.map((y) => (y.id === x.id ? { ...y, ticked: !y.ticked } : y)))
+                  }
+                  className="mt-0.5 h-3.5 w-3.5 accent-[var(--color-carry)]"
+                />
+                <span>
+                  &ldquo;{x.quote}&rdquo;
+                  {x.requirementId && (
+                    <span className="ml-1 font-mono text-[10px] text-[var(--color-faint)]">
+                      {x.requirementId}
+                    </span>
+                  )}
+                </span>
+              </label>
+            ))}
+            <span className="text-[11px] text-[var(--color-muted)]">
+              Ticked ones count as evidence in a re-check, labelled as said in a
+              call — not as being on your CV. They stay in this browser.
+            </span>
+          </div>
+        )}
+
+        {(accepted.length > 0 || ticked.length > 0) && (
+          <button
+            type="button"
+            onClick={recheck}
+            className="border border-[var(--color-ink)] bg-[var(--color-ink)] px-4 py-2 font-mono text-[11px] uppercase tracking-wider text-[var(--color-paper)] hover:opacity-85"
+          >
+            Re-check my fit
+            <span className="ml-2 normal-case tracking-normal opacity-75">
+              {[
+                accepted.length ? `${accepted.length} edit${accepted.length === 1 ? "" : "s"}` : "",
+                ticked.length ? `${ticked.length} statement${ticked.length === 1 ? "" : "s"}` : "",
+              ]
+                .filter(Boolean)
+                .join(" + ")}
+            </span>
+          </button>
         )}
 
         {err && (

@@ -13,6 +13,7 @@ import type {
 import * as local from "@/lib/store/local";
 import { PRODUCT } from "@/config/product";
 import { readFilename } from "@/lib/filename";
+import { decisiveRequirements } from "@/lib/pipeline/aggregate";
 import { QuestCard } from "./QuestCard";
 import { usePrintable } from "./usePrintable";
 
@@ -42,7 +43,30 @@ export type ReadResult = {
   profile?: CandidateProfile;
   candidateText?: string;
   jdText?: string;
+  /** On a re-check: each requirement's level before it, to show what moved. */
+  previous?: Record<string, number>;
+  /** On a re-check: the call statements the user ticked, scored as evidence. */
+  spoken?: string[];
 };
+
+/**
+ * A level in words. The read is a conversation-starter now, not a report
+ * card, and "1/3" invites arguing with the number where "claimed, not shown"
+ * says what to do about it.
+ */
+const LEVEL_WORDS = [
+  "Not showing yet",
+  "Claimed, not shown",
+  "Partly there",
+  "Clearly evidenced",
+];
+
+/** Where a quote came from, in words. */
+function sourceLabel(atomId: string): string {
+  if (atomId === "CALL") return "you said this in a coach call — it is not on your CV yet";
+  if (atomId === "CV") return "your CV";
+  return `your material · ${atomId}`;
+}
 
 const VERDICT_COPY: Record<string, { word: string; sub: string; tone: string }> = {
   lock: {
@@ -182,6 +206,9 @@ export function ReadScreen({
   // Deliberately capped. An honest list of twelve is the same as no list —
   // people cannot act on twelve things, and pretending otherwise is how these
   // tools become demoralising rather than useful.
+  // The two that move the outcome most, by the same measure the coach uses.
+  const decisive = decisiveRequirements(target, a.matches).slice(0, 2);
+
   const shown = a.gaps.slice(0, 6);
   const hidden = a.gaps.length - shown.length;
 
@@ -246,20 +273,81 @@ export function ReadScreen({
         </div>
       </header>
 
-      {voiceOn && (
-        <section className="-mt-4 flex flex-wrap items-center gap-3 border border-[var(--color-carry)] bg-[var(--color-carry)]/8 p-4">
-          <span className="mr-auto text-sm">
-            Talk it over out loud: a coach walks you through this read, and you
-            can practise the interview it points to.
-          </span>
-          <Link
-            href="/coach"
-            className="border border-[var(--color-ink)] bg-[var(--color-ink)] px-4 py-2 font-mono text-[11px] uppercase tracking-wider text-[var(--color-paper)] hover:opacity-85"
-          >
-            Talk it through with a coach
-          </Link>
-        </section>
-      )}
+      {/* --------------------------------------------------- what decides it */}
+      <section className="flex flex-col gap-4">
+        <div className="flex flex-col gap-1">
+          <h2 className="font-serif text-2xl font-semibold">What decides this application</h2>
+          <p className="max-w-[64ch] text-sm text-[var(--color-muted)]">
+            {decisive.length
+              ? "Of everything the posting asks for, these move your chances most. Start here."
+              : "Nothing decisive is missing: every requirement is clearly evidenced."}
+          </p>
+        </div>
+        <div className="grid gap-4 md:grid-cols-2">
+          {decisive.map((id, i) => {
+            const req = byId.get(id);
+            const m = a.matches.find((x) => x.requirementId === id);
+            const g = a.gaps.find((x) => x.requirementId === id);
+            const level = m?.level ?? 0;
+            const before = result.previous?.[id];
+            return (
+              <div
+                key={id}
+                className="flex flex-col gap-3 border border-[var(--color-rule)] bg-[var(--color-surface)] p-5"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--color-faint)]">
+                    {i + 1} · {req?.mustHave ? "required" : "preferred"}
+                  </span>
+                  {g && (
+                    <span className={`border px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider ${GAP_COPY[g.kind]!.tone}`}>
+                      {GAP_COPY[g.kind]!.label}
+                    </span>
+                  )}
+                </div>
+                <span className="font-serif text-lg leading-snug">{req?.text ?? id}</span>
+                <span className="flex items-center gap-3">
+                  <Track level={level} />
+                  <span className="font-mono text-[11px] text-[var(--color-gap)]">
+                    {LEVEL_WORDS[level]}
+                    {before !== undefined && before !== level && (
+                      <span className="ml-2 text-[var(--color-carry)]">
+                        moved from &ldquo;{LEVEL_WORDS[before]}&rdquo;
+                      </span>
+                    )}
+                  </span>
+                </span>
+                {m?.reasoning && (
+                  <p className="text-sm text-[var(--color-muted)]">{m.reasoning}</p>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        {result.previous && (
+          <p className="font-mono text-[11px] text-[var(--color-faint)]">
+            Re-checked against the same requirements as your last read
+            {result.spoken?.length
+              ? `, with ${result.spoken.length} thing${result.spoken.length === 1 ? "" : "s"} you said in a coach call`
+              : ""}
+            .
+          </p>
+        )}
+        {voiceOn && decisive.length > 0 && (
+          <div className="flex flex-wrap items-center gap-3">
+            <Link
+              href="/coach"
+              className="border border-[var(--color-ink)] bg-[var(--color-ink)] px-4 py-2 font-mono text-[11px] uppercase tracking-wider text-[var(--color-paper)] hover:opacity-85"
+            >
+              Work on these with a coach
+            </Link>
+            <span className="text-sm text-[var(--color-muted)]">
+              Out loud: find the evidence you have, put it on your CV, and
+              re-check.
+            </span>
+          </div>
+        )}
+      </section>
 
 
       {/* ------------------------------------------------------- the verdict */}
@@ -352,7 +440,7 @@ export function ReadScreen({
       {/* -------------------------------------------------------- the rubric */}
       <section className="flex flex-col gap-4">
         <div className="flex flex-col gap-1">
-          <h2 className="font-serif text-2xl font-semibold">How it scored</h2>
+          <h2 className="font-serif text-2xl font-semibold">Every requirement</h2>
           <p className="max-w-[64ch] text-sm text-[var(--color-muted)]">
             Pulled from the posting itself. Open a row to see what the score was
             based on — and where the evidence pushes back.
@@ -402,7 +490,7 @@ export function ReadScreen({
                       >
                         <q className="block text-sm">{s.quote}</q>
                         <span className="mt-1 block font-mono text-[11px] text-[var(--color-faint)]">
-                          your material · {s.atomId}
+                          {sourceLabel(s.atomId)}
                         </span>
                       </div>
                     ))}

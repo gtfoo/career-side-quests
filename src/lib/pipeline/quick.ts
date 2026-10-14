@@ -88,6 +88,13 @@ const WorkAuth = z.object({
 /** Shown in place of an atom id: quick evidence is quoted from the CV directly. */
 export const QUICK_SOURCE = "CV";
 
+/**
+ * The source label for evidence the user gave out loud in a coach call and
+ * ticked to keep. Kept separate from the CV on purpose: "you said this, it is
+ * not on your CV" is itself the most useful advice the app gives.
+ */
+export const SPOKEN_SOURCE = "CALL";
+
 // --------------------------------------------------------- pure validation
 
 export type Flag = { stage: string; problem: string };
@@ -136,6 +143,8 @@ export function groundQuickMatch(
   m: QuickMatch,
   source: string,
   known: Set<string>,
+  /** What the user said in calls, if any — quotes found only there are labelled as spoken. */
+  spokenText?: string,
 ): { match: RequirementMatch; flags: Flag[] } | null {
   if (!known.has(m.requirementId)) return null;
   const flags: Flag[] = [];
@@ -174,7 +183,13 @@ export function groundQuickMatch(
     match: {
       requirementId: m.requirementId,
       level,
-      supporting: supporting.map((s) => ({ atomId: QUICK_SOURCE, quote: s.quote })),
+      supporting: supporting.map((s) => ({
+        atomId:
+          spokenText && isGrounded(s.quote, spokenText) && !isGrounded(s.quote, source.replace(spokenText, ""))
+            ? SPOKEN_SOURCE
+            : QUICK_SOURCE,
+        quote: s.quote,
+      })),
       counter,
       reasoning,
       confidence: m.confidence,
@@ -197,10 +212,18 @@ export function unscored(r: Requirement): RequirementMatch {
 
 // ------------------------------------------------------------------ prompts
 
-function candidateCorpus(docs: SourceDoc[], notes?: string): string {
+/** The user's ticked call statements, one per line, as an evidence source. */
+export function spokenBlock(spoken: string[] | undefined): string {
+  return (spoken ?? []).map((s) => s.trim()).filter(Boolean).join("\n");
+}
+
+function candidateCorpus(docs: SourceDoc[], notes?: string, spoken?: string): string {
   const corpus = docs.map((d) => `### source: ${d.id}\n${d.text}`).join("\n\n");
   // Things the user typed about themselves are evidence too.
-  return notes?.trim() ? `${corpus}\n\n### source: notes\n${notes}` : corpus;
+  const withNotes = notes?.trim() ? `${corpus}\n\n### source: notes\n${notes}` : corpus;
+  // And things they said in a coach call and chose to keep — labelled as
+  // spoken so a quote from here is never presented as being on the CV.
+  return spoken ? `${withNotes}\n\n### source: said in the coach call\n${spoken}` : withNotes;
 }
 
 const QUICK_MATCH_SYSTEM = [
@@ -217,6 +240,11 @@ const QUICK_MATCH_SYSTEM = [
   "There are no evidence ids in this pass: quote the candidate's material",
   "directly. A level above 0 MUST carry at least one supporting quote; a level",
   "with no quote is discarded and scored 0.",
+  "",
+  "A source headed 'said in the coach call' is the candidate's own words from",
+  "a conversation, not their CV. It counts as evidence, judged by the same",
+  "steps: a specific, named example is still what earns the top level, and a",
+  "bare claim is still a claim.",
 ].join("\n");
 
 // ------------------------------------------------------------------ the run
@@ -225,6 +253,16 @@ export async function runQuickRead(args: {
   snapshot: PostingSnapshot;
   docs: SourceDoc[];
   notes?: string;
+  /**
+   * Requirements from an earlier read of the same posting. Re-scoring against
+   * them, instead of extracting the posting again, is what makes a re-check
+   * comparable: a fresh extraction can split or phrase the bar differently,
+   * and the score would move for reasons that have nothing to do with the
+   * candidate. Also one model call fewer.
+   */
+  target?: JobTarget;
+  /** Statements from coach calls the user ticked to keep. */
+  spoken?: string[];
   sameFunction?: boolean;
   sameIndustry?: boolean;
   emit?: (e: ReadEvent) => void;
@@ -233,19 +271,29 @@ export async function runQuickRead(args: {
   const emit = args.emit ?? (() => {});
   const models: Record<string, string> = {};
   const flags: Flag[] = [];
-  const candidateSource = candidateCorpus(docs, notes);
+  const spokenText = spokenBlock(args.spoken);
+  const candidateSource = candidateCorpus(docs, notes, spokenText || undefined);
 
-  // 1. The bar, from the posting alone.
-  const jd = await generate({
-    stage: "quick_jd",
-    schema: JobTarget,
-    system: JD_SYSTEM,
-    prompt: ["Job description:", "---", snapshot.text, "---"].join("\n"),
-  });
-  models.extract_jd = jd.modelSpec;
-  const grounded = groundRequirements(jd.object, snapshot.text);
-  flags.push(...grounded.flags);
-  const target = grounded.target;
+  // 1. The bar, from the posting alone — or the bar already agreed, on a
+  // re-check. A reused target was grounded when it was first extracted; it is
+  // grounded again here because it arrives from the browser.
+  let target: JobTarget;
+  if (args.target) {
+    const grounded = groundRequirements(args.target, snapshot.text);
+    flags.push(...grounded.flags);
+    target = grounded.target;
+  } else {
+    const jd = await generate({
+      stage: "quick_jd",
+      schema: JobTarget,
+      system: JD_SYSTEM,
+      prompt: ["Job description:", "---", snapshot.text, "---"].join("\n"),
+    });
+    models.extract_jd = jd.modelSpec;
+    const grounded = groundRequirements(jd.object, snapshot.text);
+    flags.push(...grounded.flags);
+    target = grounded.target;
+  }
   emit({ type: "requirements", target, mode: "quick" });
 
   const scoredReqs = target.requirements.filter((r) => r.kind !== "eligibility");
@@ -302,7 +350,7 @@ export async function runQuickRead(args: {
       },
     })) {
       if (byId.has(raw.requirementId)) continue; // first answer wins
-      const g = groundQuickMatch(raw, candidateSource, known);
+      const g = groundQuickMatch(raw, candidateSource, known, spokenText || undefined);
       if (!g) {
         flags.push({
           stage: "scoring",
