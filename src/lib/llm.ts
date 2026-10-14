@@ -224,7 +224,7 @@ const STAGE_SEES_USER_DATA: Record<Stage, boolean> = {
  *
  * OpenAI and Anthropic both state they do not train on API data by default.
  */
-function mayTrainOnInput(provider: string): boolean {
+export function mayTrainOnInput(provider: string): boolean {
   switch (provider) {
     // Checked against their API terms. Not a guess, and not permanent — if a
     // term changes, this is the line that has to change with it.
@@ -235,6 +235,19 @@ function mayTrainOnInput(provider: string): boolean {
     // the API response says which a key is on. So: assume free.
     case "google":
       return process.env.GOOGLE_PAID_TIER !== "true";
+    // The voice features send the CV-derived brief and everything the user
+    // says to ElevenLabs. Their terms TRAIN BY DEFAULT and the opt-out is an
+    // account setting, invisible from the API — the same shape as Google's
+    // tier, so the same answer: assume the default until someone with access
+    // to the account says otherwise.
+    //   Terms of Service: "you may opt out of our use of your Content for
+    //   training at any time by navigating to the 'Data use' menu in the
+    //   'Terms and Privacy' section of your ElevenLabs account."
+    //   Privacy Policy: "The opt-out only applies to and affects use of your
+    //   personal information for training after you opt-out."
+    // Read 2026-10-14 at elevenlabs.io/terms-of-use and /privacy-policy.
+    case "elevenlabs":
+      return process.env.ELEVENLABS_TRAINING_OPTED_OUT !== "true";
     // DEFAULT-DENY. Anything unrecognised is assumed to train on input.
     //
     // This read `provider !== "google" ? false : …`, so every provider except

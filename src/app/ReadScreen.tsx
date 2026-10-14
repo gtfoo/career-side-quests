@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
 import type {
   Assessment,
   CandidateProfile,
@@ -123,6 +124,16 @@ export function ReadScreen({
   const [done, setDone] = useState<Set<string>>(
     () => new Set(local.load()?.progress ?? []),
   );
+
+  // Voice is offered only when the server says every check passes — including
+  // the privacy gate — so the button never leads to a call that cannot start.
+  const [voiceOn, setVoiceOn] = useState(false);
+  useEffect(() => {
+    fetch("/api/voice/status")
+      .then((r) => r.json())
+      .then((d) => setVoiceOn(Boolean(d?.on)))
+      .catch(() => {});
+  }, []);
 
   const print = usePrintable(
     readFilename(PRODUCT.name, target.title, target.company),
@@ -321,6 +332,21 @@ export function ReadScreen({
           </p>
         </div>
       </section>
+
+      {voiceOn && (
+        <section className="flex flex-wrap items-center gap-3 border border-[var(--color-carry)] bg-[var(--color-carry)]/8 p-4">
+          <span className="mr-auto text-sm">
+            Talk it over out loud: a coach walks you through this read, and you
+            can practise the interview it points to.
+          </span>
+          <Link
+            href="/coach"
+            className="border border-[var(--color-ink)] bg-[var(--color-ink)] px-4 py-2 font-mono text-[11px] uppercase tracking-wider text-[var(--color-paper)] hover:opacity-85"
+          >
+            Talk it through with a coach
+          </Link>
+        </section>
+      )}
 
       {/* -------------------------------------------------------- the rubric */}
       <section className="flex flex-col gap-4">

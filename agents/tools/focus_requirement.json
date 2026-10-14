@@ -1,0 +1,16 @@
+{
+  "type": "client",
+  "name": "focus_requirement",
+  "description": "Scroll the user's screen to one requirement from their read and highlight it. Call this right BEFORE you start talking about a requirement, so the screen follows the conversation. Do not announce that you are doing it.",
+  "expects_response": false,
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "requirement_id": {
+        "type": "string",
+        "description": "The requirement id exactly as it appears in the brief, e.g. R3."
+      }
+    },
+    "required": ["requirement_id"]
+  }
+}

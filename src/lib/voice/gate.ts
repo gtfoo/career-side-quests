@@ -1,0 +1,62 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { mayTrainOnInput } from "@/lib/llm";
+
+/**
+ * Whether the voice features may run, and if not, why not.
+ *
+ * A call sends the CV-derived brief and everything the user says to two
+ * parties the read never touches: ElevenLabs, and the LLM their agent runs on.
+ * The CV rule in AGENTS.md applies to both, default-deny, and this is where it
+ * is enforced — the token route asks here before it mints anything, so a
+ * failing check means no call can start, not merely a hidden button.
+ */
+
+export type VoiceAgent = "coach" | "recruiter" | "hiring_manager";
+
+const AGENT_ENV: Record<VoiceAgent, string> = {
+  coach: "ELEVENLABS_COACH_AGENT_ID",
+  recruiter: "ELEVENLABS_RECRUITER_AGENT_ID",
+  hiring_manager: "ELEVENLABS_HM_AGENT_ID",
+};
+
+/**
+ * Which LLMs an agent may run on inside ElevenLabs. ElevenLabs calls these
+ * providers through their APIs, whose terms do not train on API input — the
+ * same reading mayTrainOnInput() makes for this app's own calls. Anything else
+ * is refused, Gemini included: whether Google's free-tier terms could apply to
+ * ElevenLabs' traffic is not something we can see, so it is not assumed.
+ */
+export function agentLlmSafe(llm: string): boolean {
+  return /^(claude-|gpt-)/.test(llm) && !llm.startsWith("gpt-oss");
+}
+
+/** Agent ids written by `npm run push-agents`, overridable by env. */
+function pushedIds(): Partial<Record<VoiceAgent, string>> {
+  try {
+    return JSON.parse(
+      readFileSync(join(process.cwd(), "agents", "ids.json"), "utf8"),
+    ) as Partial<Record<VoiceAgent, string>>;
+  } catch {
+    return {};
+  }
+}
+
+export function agentId(agent: VoiceAgent): string | null {
+  return process.env[AGENT_ENV[agent]] || pushedIds()[agent] || null;
+}
+
+export function voiceStatus(): { on: boolean; why: string[] } {
+  const why: string[] = [];
+  if (process.env.VOICE_ENABLED !== "1") why.push("VOICE_ENABLED is not set to 1");
+  if (!process.env.ELEVENLABS_API_KEY) why.push("ELEVENLABS_API_KEY is not set");
+  if (mayTrainOnInput("elevenlabs")) {
+    why.push(
+      "ElevenLabs trains on content by default. Opt out under Terms and Privacy → Data use in the account, then set ELEVENLABS_TRAINING_OPTED_OUT=true",
+    );
+  }
+  for (const a of Object.keys(AGENT_ENV) as VoiceAgent[]) {
+    if (!agentId(a)) why.push(`no agent id for ${a} — run npm run push-agents`);
+  }
+  return { on: why.length === 0, why };
+}

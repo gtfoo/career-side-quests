@@ -1,0 +1,71 @@
+import { currentUser } from "@/auth";
+import { LIMITS, check, tooMany } from "@/lib/ratelimit";
+import { agentId, voiceStatus } from "@/lib/voice/gate";
+import { coachBrief, interviewPlan, type ReadForVoice } from "@/lib/voice/brief";
+import { conversationToken } from "@/lib/voice/elevenlabs";
+
+/**
+ * Start a voice call: mint a conversation token for one private agent, and
+ * build what the agent is told from the read.
+ *
+ * The read comes from the browser, because that is where reads live — nothing
+ * about it is stored here. The briefs are still built on the server so the
+ * rules about what an agent may be told (fencing, trimming, which requirements
+ * an interview covers) live in one tested place, not in client code.
+ */
+export async function POST(request: Request) {
+  // 404 when off, like the passkey endpoint: a flag-gated route should not
+  // confirm the flag's state. The privacy gate is part of this check.
+  if (!voiceStatus().on) {
+    return Response.json({ ok: false, message: "not found" }, { status: 404 });
+  }
+
+  const user = await currentUser();
+  if (!user) {
+    return Response.json(
+      { ok: false, message: "Sign in to use the voice coach." },
+      { status: 401 },
+    );
+  }
+  // Per account rather than per IP: each call is billed by the minute.
+  const rate = check(`voice:${user.id}`, LIMITS.voice);
+  if (!rate.ok) return tooMany(rate, "calls");
+
+  let body: { kind?: string; read?: ReadForVoice };
+  try {
+    body = await request.json();
+  } catch {
+    return Response.json({ ok: false, message: "expected JSON" }, { status: 400 });
+  }
+  const read = body.read;
+  if (
+    !read?.target?.requirements?.length ||
+    !Array.isArray(read.assessment?.matches)
+  ) {
+    return Response.json({ ok: false, message: "No read to talk about." }, { status: 400 });
+  }
+
+  try {
+    if (body.kind === "coach") {
+      const { token } = await conversationToken(agentId("coach")!);
+      return Response.json({ ok: true, conversationToken: token, dynamicVariables: coachBrief(read) });
+    }
+    if (body.kind === "interview") {
+      const plan = interviewPlan(read);
+      const { token } = await conversationToken(agentId("recruiter")!);
+      return Response.json({
+        ok: true,
+        conversationToken: token,
+        dynamicVariables: plan.dynamicVariables,
+        plan: { recruiterIds: plan.recruiterIds, hmIds: plan.hmIds },
+      });
+    }
+    return Response.json({ ok: false, message: "unknown call kind" }, { status: 400 });
+  } catch (err) {
+    console.error("[voice] could not start a call", err);
+    return Response.json(
+      { ok: false, message: "Could not start the call. Try again in a moment." },
+      { status: 502 },
+    );
+  }
+}

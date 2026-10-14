@@ -58,6 +58,8 @@ export type StoredState = {
   result?: unknown;
   /** Milestone ids the user has ticked. */
   progress?: string[];
+  /** When the user accepted the voice-call disclosure, so it is shown once. */
+  voiceConsentAt?: string;
 };
 
 /**

@@ -1,0 +1,130 @@
+/**
+ * Push the voice agents in agents/ to ElevenLabs.
+ *
+ *   npm run push-agents -- --confirm
+ *
+ * The configs in agents/*.json are the source of truth and are committed, so
+ * every prompt and tool a reviewer might ask about is readable in the repo.
+ * This creates each agent (and tool) the first time and updates it after that,
+ * writing the ids to agents/ids.json.
+ *
+ * It writes to the ElevenLabs account but costs nothing — agents are billed per
+ * call, not per config — so it needs --confirm rather than --allow-spend.
+ * Placeholders resolved here: "@agent:<name>" and "@tool:<name>", because the
+ * recruiter's transfer rule names the hiring manager by an id that only exists
+ * once the hiring manager has been pushed.
+ */
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { agentLlmSafe } from "../src/lib/voice/gate";
+
+const API = "https://api.elevenlabs.io/v1/convai";
+const DIR = join(process.cwd(), "agents");
+const IDS = join(DIR, "ids.json");
+
+/** Order matters: an agent must exist before another can transfer to it. */
+const AGENTS = [
+  { key: "hiring_manager", file: "hiring-manager.json" },
+  { key: "coach", file: "coach.json" },
+  { key: "recruiter", file: "recruiter.json" },
+] as const;
+
+type Ids = Record<string, string>;
+type Store = { agents: Record<string, string>; tools: Record<string, string> };
+
+function load(): Store {
+  try {
+    const raw = JSON.parse(readFileSync(IDS, "utf8")) as Record<string, unknown>;
+    const { tools, ...agents } = raw;
+    return {
+      agents: agents as Ids,
+      tools: (tools as Record<string, string>) ?? {},
+    };
+  } catch {
+    return { agents: {}, tools: {} };
+  }
+}
+
+function save(s: Store) {
+  writeFileSync(IDS, JSON.stringify({ ...s.agents, tools: s.tools }, null, 2) + "\n");
+}
+
+async function call(method: string, path: string, body: unknown) {
+  const key = process.env.ELEVENLABS_API_KEY;
+  if (!key) throw new Error("ELEVENLABS_API_KEY is not set");
+  const res = await fetch(`${API}${path}`, {
+    method,
+    headers: { "xi-api-key": key, "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`${method} ${path} → ${res.status}: ${text.slice(0, 600)}`);
+  return JSON.parse(text) as Record<string, unknown>;
+}
+
+/** Replace "@agent:x" / "@tool:x" strings anywhere in the config. */
+function resolve(node: unknown, s: Store): unknown {
+  if (typeof node === "string") {
+    const m = /^@(agent|tool):(.+)$/.exec(node);
+    if (!m) return node;
+    const id = m[1] === "agent" ? s.agents[m[2]!] : s.tools[m[2]!];
+    if (!id) throw new Error(`unresolved ${node} — push it first`);
+    return id;
+  }
+  if (Array.isArray(node)) return node.map((n) => resolve(n, s));
+  if (node && typeof node === "object") {
+    return Object.fromEntries(
+      Object.entries(node).map(([k, v]) => [k, resolve(v, s)]),
+    );
+  }
+  return node;
+}
+
+async function main() {
+  if (!process.argv.includes("--confirm")) {
+    console.error("This writes agents to the ElevenLabs account. Re-run with --confirm.");
+    process.exit(1);
+  }
+  const s = load();
+
+  for (const f of readdirSync(join(DIR, "tools")).filter((f) => f.endsWith(".json"))) {
+    const config = JSON.parse(readFileSync(join(DIR, "tools", f), "utf8"));
+    const name = config.name as string;
+    if (s.tools[name]) {
+      await call("PATCH", `/tools/${s.tools[name]}`, { tool_config: config });
+      console.log(`tool  ${name}  updated  ${s.tools[name]}`);
+    } else {
+      const out = await call("POST", "/tools", { tool_config: config });
+      s.tools[name] = out.id as string;
+      save(s);
+      console.log(`tool  ${name}  created  ${s.tools[name]}`);
+    }
+  }
+
+  for (const { key, file } of AGENTS) {
+    const raw = JSON.parse(readFileSync(join(DIR, file), "utf8"));
+    // The CV rule, checked before anything leaves this machine: an agent sees
+    // the brief and the user's speech, so its LLM must be one that does not
+    // train on input.
+    const llm = raw.conversation_config?.agent?.prompt?.llm as string;
+    if (!agentLlmSafe(llm)) {
+      throw new Error(`${file}: llm "${llm}" is not cleared for personal data (see agentLlmSafe)`);
+    }
+    const config = resolve(raw, s) as Record<string, unknown>;
+    if (s.agents[key]) {
+      await call("PATCH", `/agents/${s.agents[key]}`, config);
+      console.log(`agent ${key}  updated  ${s.agents[key]}`);
+    } else {
+      const out = await call("POST", "/agents/create", config);
+      s.agents[key] = out.agent_id as string;
+      save(s);
+      console.log(`agent ${key}  created  ${s.agents[key]}`);
+    }
+  }
+  save(s);
+}
+
+main().catch((err) => {
+  console.error(err instanceof Error ? err.message : err);
+  process.exit(1);
+});

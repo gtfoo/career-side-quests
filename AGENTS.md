@@ -20,6 +20,20 @@ still applies unless a section here says otherwise. Decisions made for the fork:
 - **CV edits may keep numbers that are already in the original line.** New
   numbers must still be `{{placeholders}}` — the rule is "never invent", and a
   digit the user wrote is not invented.
+- **Voice agents are code in `agents/`**, pushed with `npm run push-agents --
+  --confirm` (ids land in `agents/ids.json`). Every agent runs in ElevenLabs'
+  zero-retention mode with voice recording off and auth on, on a model
+  `agentLlmSafe()` clears — `npm test` fails if a committed config drifts.
+- **No webhook, and ElevenLabs keeps nothing.** The browser receives every
+  transcript line during the call, so the transcript is captured there and sent
+  with the read for scoring. No public endpoint, no stored transcript.
+- **Voice is off until ElevenLabs is opted out of training.** Their terms train
+  by default and the opt-out is an account setting the API cannot see, so
+  `mayTrainOnInput("elevenlabs")` stays true until
+  `ELEVENLABS_TRAINING_OPTED_OUT=true` — the Google paid-tier pattern. Voice
+  also needs `VOICE_ENABLED=1`, `ELEVENLABS_API_KEY` and a signed-in user.
+- **Node's `fetch` ignores `HTTPS_PROXY`.** Behind a proxy (the cloud sandbox),
+  run scripts that call ElevenLabs with `NODE_USE_ENV_PROXY=1`.
 - **The result is framed as readiness, never odds.** The app can say how much
   of the bar is evidenced and where; it has no hiring outcomes to calibrate a
   probability against.
