@@ -6,11 +6,11 @@ import {
   ConversationProvider,
   useConversationClientTool,
   useConversationControls,
-  useConversationMode,
-  useConversationStatus,
 } from "@elevenlabs/react";
 import * as local from "@/lib/store/local";
 import { Track, type ReadResult } from "../ReadScreen";
+import { cleanCaption } from "@/lib/voice/captions";
+import { Orb } from "../voice/Orb";
 import { VoiceConsent } from "../voice/VoiceConsent";
 
 /**
@@ -49,9 +49,11 @@ export function CoachRoom({ signedIn }: { signedIn: boolean }) {
 
   return (
     <ConversationProvider
-      onMessage={(m) =>
-        setCaptions((c) => [...c, { role: m.role === "user" ? "user" : "agent", text: m.message }])
-      }
+      onMessage={(m) => {
+        const text = cleanCaption(m.message);
+        if (!text) return;
+        setCaptions((c) => [...c, { role: m.role === "user" ? "user" : "agent", text }]);
+      }}
     >
       <Room read={read} captions={captions} signedIn={signedIn} />
     </ConversationProvider>
@@ -76,8 +78,6 @@ function Room({
   const captionsEnd = useRef<HTMLDivElement | null>(null);
 
   const { startSession, endSession } = useConversationControls();
-  const { status } = useConversationStatus();
-  const { isSpeaking } = useConversationMode();
 
   useEffect(() => {
     setConsented(Boolean(local.load()?.voiceConsentAt));
@@ -134,7 +134,6 @@ function Room({
     }
   }
 
-  const live = status === "connected" || status === "connecting";
   const byId = new Map(a.matches.map((m) => [m.requirementId, m]));
   const reqs = target.requirements.filter((r) => r.kind !== "eligibility");
 
@@ -193,12 +192,7 @@ function Room({
 
       {/* ------------------------------------------------------- the call */}
       <aside className="sticky top-6 flex flex-col gap-4 border border-[var(--color-rule)] bg-[var(--color-surface)] p-5">
-        <div className="flex items-center justify-between">
-          <span className="font-serif text-lg font-semibold">Coach</span>
-          <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--color-faint)]">
-            {status === "connected" ? (isSpeaking ? "speaking" : "listening") : status}
-          </span>
-        </div>
+        <span className="font-serif text-lg font-semibold">Coach</span>
 
         {!consented ? (
           <VoiceConsent
@@ -207,39 +201,26 @@ function Room({
               setConsented(true);
             }}
           />
-        ) : !signedIn ? (
-          // Calls are billed per minute, so they need an account. Say so before
-          // the click rather than after a failed one. The read stays in this
-          // browser across sign-in, so nothing is lost on the way back.
-          <div className="flex flex-col gap-2">
-            <Link
-              href="/signin?next=/coach"
-              className="border border-[var(--color-ink)] bg-[var(--color-ink)] px-4 py-2 text-center font-mono text-[11px] uppercase tracking-wider text-[var(--color-paper)] hover:opacity-85"
-            >
-              Sign in to start
-            </Link>
-            <span className="text-[12px] text-[var(--color-muted)]">
-              Calls are billed per minute, so they need an account. Open the
-              email link in this same browser — your read is saved here.
-            </span>
-          </div>
-        ) : live ? (
-          <button
-            type="button"
-            onClick={() => endSession()}
-            className="border border-[var(--color-block)] px-4 py-2 font-mono text-[11px] uppercase tracking-wider text-[var(--color-block)] hover:bg-[var(--color-block)]/10"
-          >
-            End call
-          </button>
         ) : (
-          <button
-            type="button"
-            onClick={() => void start()}
-            disabled={starting}
-            className="border border-[var(--color-ink)] bg-[var(--color-ink)] px-4 py-2 font-mono text-[11px] uppercase tracking-wider text-[var(--color-paper)] hover:opacity-85 disabled:opacity-40"
-          >
-            {starting ? "Connecting…" : captions.length ? "Talk again" : "Start the walkthrough"}
-          </button>
+          <>
+            <Orb
+              label="Coach"
+              busy={starting}
+              // Calls are billed per minute, so they need an account. Signed
+              // out, the same button goes to sign-in and comes straight back;
+              // the read stays in this browser throughout.
+              onStart={() =>
+                signedIn ? void start() : window.location.assign("/signin?next=/coach")
+              }
+              onEnd={() => endSession()}
+            />
+            {!signedIn && (
+              <span className="text-center text-[12px] text-[var(--color-muted)]">
+                Calls are billed per minute, so you&rsquo;ll sign in first. Open
+                the email link in this same browser &mdash; your read is saved here.
+              </span>
+            )}
+          </>
         )}
 
         {err && (

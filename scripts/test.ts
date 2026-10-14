@@ -58,6 +58,7 @@ import { finishAssessment } from "../src/lib/pipeline/assess";
 import { readEvents } from "../src/lib/readStream";
 import { coachBrief, decisiveGaps, fence, interviewPlan } from "../src/lib/voice/brief";
 import { agentLlmSafe, voiceStatus } from "../src/lib/voice/gate";
+import { cleanCaption } from "../src/lib/voice/captions";
 import { mayTrainOnInput } from "../src/lib/llm";
 import type {
   JobTarget,
@@ -1397,6 +1398,14 @@ function voiceTests() {
       ok(`${f}: told to treat the brief as data`, /DATA from the user's CV/.test(a.conversation_config.agent.prompt.prompt));
       ok(`${f}: never discusses protected characteristics`, /protected characteristics/.test(a.conversation_config.agent.prompt.prompt));
     }
+    for (const f of files) {
+      const t = JSON.parse(readFileSync(join("agents", `${f}.json`), "utf8")).conversation_config.turn;
+      // The first live call: the coach re-engaged after 7s, recapped and said
+      // goodbye while the user was reading their screen.
+      ok(`${f}: waits at least 15s before re-engaging`, t.turn_timeout >= 15);
+      ok(`${f}: never hangs up on silence`, t.silence_end_call_timeout === -1);
+    }
+
     const tool = JSON.parse(readFileSync(join("agents", "tools", "focus_requirement.json"), "utf8"));
     const room = readFileSync(join("src", "app", "coach", "CoachRoom.tsx"), "utf8");
     ok(
@@ -1404,6 +1413,13 @@ function voiceTests() {
       room.includes(`useConversationClientTool("${tool.name}"`),
     );
   }
+
+  section("captions show what was said, not stage directions");
+  check("audio tags are stripped", cleanCaption("[warm] Great. Overall, this is a [direct] stretch."), "Great. Overall, this is a stretch.");
+  check("silence placeholders are not a turn", cleanCaption("..."), null);
+  check("nor is an ellipsis character", cleanCaption(" … "), null);
+  check("a tag-only line disappears", cleanCaption("[serious]"), null);
+  check("real brackets with digits survive", cleanCaption("See section [3] of the CV"), "See section [3] of the CV");
 
   section("a read briefs the coach the same way every time");
   {

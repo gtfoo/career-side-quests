@@ -170,3 +170,61 @@ body {
     widows: 3;
   }
 }
+
+/* ------------------------------------------------------------------ the orb
+ * The voice call's presence (src/app/voice/Orb.tsx). Three blurred colour
+ * blobs drift inside a clipped circle; --level (0-1, the live voice volume,
+ * written per frame from JS) swells the sphere and brightens it. Colours come
+ * from the theme tokens, so it follows light and dark mode with the page.
+ */
+.orb {
+  --level: 0;
+  position: relative;
+  width: 200px;
+  height: 200px;
+  border-radius: 9999px;
+  overflow: hidden;
+  isolation: isolate;
+  background: color-mix(in oklab, var(--color-carry) 22%, var(--color-surface));
+  box-shadow: 0 12px 40px -12px color-mix(in oklab, var(--color-carry) 45%, transparent);
+  transform: scale(calc(1 + var(--level) * 0.12));
+  transition: transform 60ms linear;
+}
+.orb-blob {
+  position: absolute;
+  width: 75%;
+  height: 75%;
+  border-radius: 9999px;
+  filter: blur(26px);
+  opacity: calc(0.75 + var(--level) * 0.25);
+  animation: orb-drift 14s ease-in-out infinite;
+}
+.orb-a { left: -10%; top: -5%; background: var(--color-carry); }
+.orb-b {
+  right: -15%; top: 10%;
+  background: color-mix(in oklab, #4aa3ff 80%, var(--color-carry));
+  animation-duration: 17s; animation-direction: reverse;
+}
+.orb-c {
+  left: 10%; bottom: -20%;
+  background: color-mix(in oklab, #b8f0e6 70%, var(--color-surface));
+  animation-duration: 21s;
+}
+.orb-sheen {
+  position: absolute; inset: 0; border-radius: 9999px;
+  background: radial-gradient(circle at 32% 28%, rgb(255 255 255 / 0.45), transparent 45%);
+  mix-blend-mode: soft-light;
+}
+/* Faster drift while a call is live, faster still while the agent speaks. */
+.orb[data-live="1"] .orb-blob { animation-duration: 7s; }
+.orb[data-speaking="1"] .orb-blob { animation-duration: 4s; }
+@keyframes orb-drift {
+  0%   { transform: translate(0, 0) rotate(0deg) scale(1); }
+  33%  { transform: translate(14%, 10%) rotate(120deg) scale(1.1); }
+  66%  { transform: translate(-10%, 14%) rotate(240deg) scale(0.95); }
+  100% { transform: translate(0, 0) rotate(360deg) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .orb-blob { animation: none; }
+  .orb { transition: none; }
+}
