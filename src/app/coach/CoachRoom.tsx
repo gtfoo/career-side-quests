@@ -26,7 +26,7 @@ import { VoiceConsent } from "../voice/VoiceConsent";
 
 type Caption = { role: "user" | "agent"; text: string };
 
-export function CoachRoom() {
+export function CoachRoom({ signedIn }: { signedIn: boolean }) {
   const [read, setRead] = useState<ReadResult | null | undefined>(undefined);
   const [captions, setCaptions] = useState<Caption[]>([]);
 
@@ -53,12 +53,20 @@ export function CoachRoom() {
         setCaptions((c) => [...c, { role: m.role === "user" ? "user" : "agent", text: m.message }])
       }
     >
-      <Room read={read} captions={captions} />
+      <Room read={read} captions={captions} signedIn={signedIn} />
     </ConversationProvider>
   );
 }
 
-function Room({ read, captions }: { read: ReadResult; captions: Caption[] }) {
+function Room({
+  read,
+  captions,
+  signedIn,
+}: {
+  read: ReadResult;
+  captions: Caption[];
+  signedIn: boolean;
+}) {
   const { target, assessment: a } = read;
   const [focused, setFocused] = useState<string | null>(null);
   const [consented, setConsented] = useState(false);
@@ -199,6 +207,22 @@ function Room({ read, captions }: { read: ReadResult; captions: Caption[] }) {
               setConsented(true);
             }}
           />
+        ) : !signedIn ? (
+          // Calls are billed per minute, so they need an account. Say so before
+          // the click rather than after a failed one. The read stays in this
+          // browser across sign-in, so nothing is lost on the way back.
+          <div className="flex flex-col gap-2">
+            <Link
+              href="/signin?next=/coach"
+              className="border border-[var(--color-ink)] bg-[var(--color-ink)] px-4 py-2 text-center font-mono text-[11px] uppercase tracking-wider text-[var(--color-paper)] hover:opacity-85"
+            >
+              Sign in to start
+            </Link>
+            <span className="text-[12px] text-[var(--color-muted)]">
+              Calls are billed per minute, so they need an account. Open the
+              email link in this same browser — your read is saved here.
+            </span>
+          </div>
         ) : live ? (
           <button
             type="button"

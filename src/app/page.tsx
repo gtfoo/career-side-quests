@@ -1,4 +1,5 @@
 import { PRODUCT } from "@/config/product";
+import { AccountLink } from "./AccountLink";
 import { StartForm } from "./StartForm";
 
 export default function Home() {
@@ -8,8 +9,11 @@ export default function Home() {
         <span className="font-mono text-xs font-semibold uppercase tracking-[0.28em]">
           {PRODUCT.name}
         </span>
-        <span className="font-mono text-[10px] uppercase tracking-[0.15em] text-[var(--color-faint)]">
-          Assessment only · nothing is kept
+        <span className="flex items-center gap-5">
+          <span className="font-mono text-[10px] uppercase tracking-[0.15em] text-[var(--color-faint)]">
+            Nothing is kept on our server
+          </span>
+          <AccountLink />
         </span>
       </header>
 
