@@ -246,6 +246,22 @@ export function ReadScreen({
         </div>
       </header>
 
+      {voiceOn && (
+        <section className="-mt-4 flex flex-wrap items-center gap-3 border border-[var(--color-carry)] bg-[var(--color-carry)]/8 p-4">
+          <span className="mr-auto text-sm">
+            Talk it over out loud: a coach walks you through this read, and you
+            can practise the interview it points to.
+          </span>
+          <Link
+            href="/coach"
+            className="border border-[var(--color-ink)] bg-[var(--color-ink)] px-4 py-2 font-mono text-[11px] uppercase tracking-wider text-[var(--color-paper)] hover:opacity-85"
+          >
+            Talk it through with a coach
+          </Link>
+        </section>
+      )}
+
+
       {/* ------------------------------------------------------- the verdict */}
       <section className="grid grid-cols-[300px_1fr] items-start gap-9">
         <div className="flex flex-col gap-4">
@@ -332,21 +348,6 @@ export function ReadScreen({
           </p>
         </div>
       </section>
-
-      {voiceOn && (
-        <section className="flex flex-wrap items-center gap-3 border border-[var(--color-carry)] bg-[var(--color-carry)]/8 p-4">
-          <span className="mr-auto text-sm">
-            Talk it over out loud: a coach walks you through this read, and you
-            can practise the interview it points to.
-          </span>
-          <Link
-            href="/coach"
-            className="border border-[var(--color-ink)] bg-[var(--color-ink)] px-4 py-2 font-mono text-[11px] uppercase tracking-wider text-[var(--color-paper)] hover:opacity-85"
-          >
-            Talk it through with a coach
-          </Link>
-        </section>
-      )}
 
       {/* -------------------------------------------------------- the rubric */}
       <section className="flex flex-col gap-4">
