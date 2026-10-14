@@ -48,14 +48,15 @@
       }
     },
     "tts": {
-      "voice_id": "hpp4J3VqNfWAUOO0d1Us"
+      "voice_id": "hpp4J3VqNfWAUOO0d1Us",
+      "speed": 1.05
     },
     "conversation": {
       "max_duration_seconds": 1500
     },
     "turn": {
       "turn_timeout": 15,
-      "turn_eagerness": "patient",
+      "turn_eagerness": "normal",
       "silence_end_call_timeout": -1
     }
   },
