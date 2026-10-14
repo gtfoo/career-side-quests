@@ -1,6 +1,10 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { mayTrainOnInput } from "@/lib/llm";
+// A static import, not a readFileSync: the service runs from
+// .next/standalone, which holds only what Next traced from imports. A path
+// joined at runtime was never copied there, so the ids silently read as
+// missing in production (found by the droplet agent, 2026-10-14). Imported,
+// they are bundled into the build.
+import pushed from "../../../agents/ids.json";
 
 /**
  * Whether the voice features may run, and if not, why not.
@@ -32,18 +36,9 @@ export function agentLlmSafe(llm: string): boolean {
 }
 
 /** Agent ids written by `npm run push-agents`, overridable by env. */
-function pushedIds(): Partial<Record<VoiceAgent, string>> {
-  try {
-    return JSON.parse(
-      readFileSync(join(process.cwd(), "agents", "ids.json"), "utf8"),
-    ) as Partial<Record<VoiceAgent, string>>;
-  } catch {
-    return {};
-  }
-}
-
 export function agentId(agent: VoiceAgent): string | null {
-  return process.env[AGENT_ENV[agent]] || pushedIds()[agent] || null;
+  const ids = pushed as Partial<Record<VoiceAgent, string>>;
+  return process.env[AGENT_ENV[agent]] || ids[agent] || null;
 }
 
 export function voiceStatus(): { on: boolean; why: string[] } {

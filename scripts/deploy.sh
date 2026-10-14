@@ -5,7 +5,7 @@
 # The GitHub Actions "Deploy to droplet" workflow updates git first, then runs
 # this over SSH. To deploy by hand on the droplet:
 #
-#     cd ~/career-side-quests && git pull --ff-only && bash scripts/deploy.sh
+#     cd /home/deploy/eleven-labs-interview && git pull --ff-only && bash scripts/deploy.sh
 #
 # .env.local (model API keys) is gitignored and lives only on the server, so
 # nothing here touches it — but the build DOES need it, and a missing key is
@@ -73,7 +73,12 @@ fi
 # The ABI guard below is the real defence, and it runs unconditionally.
 echo "==> node $(node -v) / npm $(npm -v)"
 
-SERVICE="${SIDEQUESTS_SERVICE:-career-side-quests}"
+# Defaults are THIS app's. They were inherited from the parent
+# (career-side-quests), so an unset hand-run deploy in this checkout built the
+# fork's code and restarted the parent while reading the parent's env file —
+# caught by the droplet agent on 2026-10-14. A default that is wrong for its own
+# repo is a trap, not a configuration point.
+SERVICE="${SIDEQUESTS_SERVICE:-eleven-labs-interview}"
 
 # A native addon build is the memory-hungriest step here, and this box has run
 # out before. Report the headroom so a failed deploy is diagnosable from the log
@@ -91,7 +96,7 @@ fi
 # — rather than "does this particular file exist". Testing for the file alone
 # would warn on every deploy once the in-tree copy is gone, and a warning that
 # is always wrong trains everyone to ignore the ones that are not.
-ENV_SHARED="${ENV_FILE:-/home/deploy/career-side-quests-data/env}"
+ENV_SHARED="${ENV_FILE:-/home/deploy/eleven-labs-interview-data/env}"
 _has_key=0
 for f in .env.local "$ENV_SHARED"; do
   [ -f "$f" ] && grep -qE '^[A-Z_]*API_KEY=.+' "$f" && _has_key=1

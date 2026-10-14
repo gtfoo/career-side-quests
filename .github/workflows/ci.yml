@@ -1,10 +1,8 @@
 name: CI
 
-# This repo is a fork of career-side-quests. The parent's deploy workflow was
-# removed here: it SSHed into the droplet and reset the PARENT app's checkout,
-# and the fork has no deploy target of its own yet. Until it does, every push
-# gets the checks a contributor would run locally — `tsc` alone is not one of
-# them, because `next build` type-checks files it skips.
+# Every push gets the checks a contributor would run locally — `tsc` alone is
+# not one of them, because `next build` type-checks files it skips. A push to
+# main then deploys, but only after those checks pass.
 on:
   push:
   pull_request:
@@ -27,3 +25,36 @@ jobs:
       - run: npm test
       - run: npx tsc --noEmit
       - run: npm run build
+
+  # Deploys only what passed the checks above, and only from main. The droplet
+  # side (port 3005, service eleven-labs-interview, data and env file outside
+  # the tree) was provisioned by the droplet agent on 2026-10-14.
+  deploy:
+    needs: check
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-eleven-labs-interview
+      cancel-in-progress: false
+    env:
+      # Secrets cannot be tested in an `if:` directly. Until the deploy key is
+      # set, skip with a notice instead of turning every push red.
+      HAS_KEY: ${{ secrets.DROPLET_SSH_KEY != '' }}
+    steps:
+      - name: Deploy key not configured yet
+        if: env.HAS_KEY != 'true'
+        run: echo "::notice::DROPLET_SSH_KEY is not set, so this push was not deployed. See NEW-APP.md section 7 in droplet-infra."
+      - name: Deploy over SSH
+        if: env.HAS_KEY == 'true'
+        uses: appleboy/ssh-action@v1.2.2
+        with:
+          host: ${{ secrets.DROPLET_HOST }}
+          username: ${{ secrets.DROPLET_USER }}
+          key: ${{ secrets.DROPLET_SSH_KEY }}
+          port: ${{ secrets.DROPLET_PORT || 22 }}
+          script: |
+            set -e
+            cd "${{ secrets.DROPLET_APP_DIR }}"
+            git fetch --quiet origin main
+            git reset --hard origin/main
+            bash scripts/deploy.sh

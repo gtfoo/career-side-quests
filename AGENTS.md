@@ -7,10 +7,12 @@ its full history, built to add a voice coach and mock interviews (ElevenLabs
 Agents) on top of the read. Everything below was written for the parent and
 still applies unless a section here says otherwise. Decisions made for the fork:
 
-- **No deploy yet.** The parent's `deploy.yml` reset the *parent's* checkout on
-  the droplet, so it was removed; CI runs tests and the build instead. The fork
-  needs its own host, port and service before it deploys anywhere, and that is
-  a box change — it goes to the droplet agent, not into a workflow file.
+- **Deployed at `eleven-labs-interview.gtfoo.com`** (port 3005, service
+  `eleven-labs-interview`, env file `/home/deploy/eleven-labs-interview-data/env`),
+  provisioned by the droplet agent 2026-10-14. `gtfoo.com/eleven-labs-interview`
+  is a 302 to it, not sub-path serving. CI's `deploy` job runs after the checks
+  pass on `main`, and skips with a notice until `DROPLET_SSH_KEY` is set.
+  `scripts/deploy.sh` defaults now name this app, not the parent.
 - **Nothing personal is stored on the server.** The read already lives in the
   browser (`src/lib/store/local.ts`); voice features follow that. The one
   exception the owner approved: statements the user *explicitly ticks* after a
