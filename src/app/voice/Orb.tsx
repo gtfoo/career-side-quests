@@ -82,7 +82,10 @@ export function Orb({
           <span className="orb-blob orb-a" />
           <span className="orb-blob orb-b" />
           <span className="orb-blob orb-c" />
+          <span className="orb-swirl" />
+          <span className="orb-grain" />
           <span className="orb-sheen" />
+          <span className="orb-rim" />
         </div>
         <button
           type="button"

@@ -20,6 +20,8 @@ export type ReadForVoice = {
   assessment: Assessment;
   /** The CV text the read was scored against. Lets the coach rewrite real lines. */
   candidateText?: string;
+  /** On a re-check: each requirement's level before it. The coach follows up instead of starting over. */
+  previous?: Record<string, number>;
 };
 
 /** Longest CV the coach is given. A one- or two-page CV is well under this. */
@@ -107,6 +109,25 @@ export function coachBrief(read: ReadForVoice): Record<string, string> {
       `${r.id} | ${r.mustHave ? "required" : "preferred"} | level ${levelOf(read, r.id)} | ${r.text}`,
   );
 
+  // After a re-check the walkthrough has been done: starting it again from
+  // the top is what made the coach feel like a loop. Follow up instead.
+  const prev = read.previous;
+  const moved = prev
+    ? scored(target)
+        .filter((r) => r.id in prev && levelOf(read, r.id) !== prev[r.id])
+        .map((r) => ({ r, from: prev[r.id]!, to: levelOf(read, r.id) }))
+    : [];
+  const up = moved.filter((m) => m.to > m.from).length;
+  const sinceRecheck = prev
+    ? [
+        "",
+        "SINCE THE RE-CHECK (they already did the walkthrough, edited their CV and re-checked):",
+        ...(moved.length
+          ? moved.map((m) => `- ${m.r.id} ${m.r.text}: level ${m.from} -> ${m.to}`)
+          : ["- no level changed"]),
+      ]
+    : [];
+
   const brief = [
     `VERDICT: ${VERDICT[a.verdict] ?? a.verdict}. ${a.carriesOver}% of the bar carries over (a supporting detail, not the headline).`,
     `ELIGIBILITY: ${a.eligibility.note ?? "no location or work-authorisation conditions found"}`,
@@ -120,11 +141,16 @@ export function coachBrief(read: ReadForVoice): Record<string, string> {
     "",
     "ALL REQUIREMENTS (id | required? | level 0-3 | requirement):",
     ...all,
+    ...sinceRecheck,
   ].join("\n");
 
   return {
-    mode: "walkthrough",
-    opening: `Hi, I'm your AI coach. I've gone through your CV against the ${target.title} role, and two things really decide this one. Want to go through them?`,
+    mode: prev ? "followup" : "walkthrough",
+    opening: !prev
+      ? `Hi, I'm your AI coach. I've gone through your CV against the ${target.title} role, and two things really decide this one. Want to go through them?`
+      : up
+        ? `Welcome back. Your re-check moved ${up === 1 ? "one requirement" : `${up} requirements`} up. Want to practise saying it in the mock interview next, or is there something else on your CV to fix first?`
+        : "Welcome back. The re-check didn't move anything this time. Want to look at why, or go practise the interview?",
     role_title: target.title,
     company: target.company ?? "the company",
     brief,

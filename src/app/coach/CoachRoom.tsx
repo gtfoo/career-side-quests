@@ -275,6 +275,8 @@ function Room({
             target: read.target,
             assessment: read.assessment,
             candidateText: read.candidateText,
+            // A re-check: the coach follows up rather than starting over.
+            previous: read.previous,
           },
         }),
       });
@@ -486,12 +488,25 @@ function Room({
           </p>
         )}
 
-        <Link
-          href="/interview"
-          className="border-t border-[var(--color-rule)] pt-4 text-center font-mono text-[11px] uppercase tracking-wider underline"
-        >
-          Next: practise the interview
-        </Link>
+        {/* The next step is always one click away, not something to find. */}
+        <div className="flex flex-col gap-2 border-t border-[var(--color-rule)] pt-4">
+          <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--color-faint)]">
+            Next step
+          </span>
+          <Link
+            href="/interview"
+            className={`px-4 py-2 text-center font-mono text-[11px] uppercase tracking-wider ${
+              read.previous
+                ? "border border-[var(--color-ink)] bg-[var(--color-ink)] text-[var(--color-paper)] hover:opacity-85"
+                : "border border-[var(--color-ink)] hover:bg-[var(--color-ink)]/5"
+            }`}
+          >
+            Practise the interview
+          </Link>
+          <span className="text-[12px] text-[var(--color-muted)]">
+            A mock call with the hiring manager, then a debrief of what you said.
+          </span>
+        </div>
 
         <Transcript captions={captions} agentLabel="coach" />
       </aside>

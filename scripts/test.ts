@@ -1598,6 +1598,14 @@ function debriefTests() {
   const named = [...new Set(JSON.stringify(coachCfg.conversation_config.agent).match(/\{\{\w+\}\}/g) ?? [])].map((x) => x.slice(2, -2));
   ok("the walkthrough sends every variable the coach prompt names", named.every((n) => n in coachBrief(read)));
   ok("and so does the debrief", named.every((n) => n in db));
+
+  section("after a re-check the coach follows up instead of starting over");
+  const again = coachBrief({ ...read, previous: { R1: 0, R2: 3, R3: 3, R4: 2 } });
+  check("it is a follow-up", again.mode, "followup");
+  ok("the brief says what moved", /SINCE THE RE-CHECK[\s\S]*R1 Python: level 0 -> 1/.test(again.brief));
+  ok("the opening says it moved, and points to the interview", /moved one requirement up/.test(again.opening) && /mock interview/.test(again.opening));
+  ok("and still sends every variable", named.every((n) => n in again));
+  check("a first read is still the walkthrough", coachBrief(read).mode, "walkthrough");
   const hmCfg = JSON.parse(readFileSync(join("agents", "hiring-manager.json"), "utf8"));
   const hmNamed = [...new Set(JSON.stringify(hmCfg.conversation_config.agent).match(/\{\{\w+\}\}/g) ?? [])].map((x) => x.slice(2, -2));
   ok("and the interview sends every variable the hiring manager names", hmNamed.every((n) => n in interviewPlan(read).dynamicVariables));

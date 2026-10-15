@@ -333,24 +333,39 @@ export function ReadScreen({
             .
           </p>
         )}
-        {voiceOn && decisive.length > 0 && (
+        {voiceOn && (
+          // After a re-check the CV work is done, so the next step is to say
+          // it out loud: the interview leads, and the coach is a way back.
           <div className="flex flex-wrap items-center gap-3">
-            <Link
-              href="/coach"
-              className="border border-[var(--color-ink)] bg-[var(--color-ink)] px-4 py-2 font-mono text-[11px] uppercase tracking-wider text-[var(--color-paper)] hover:opacity-85"
-            >
-              Work on these with a coach
-            </Link>
-            <Link
-              href="/interview"
-              className="border border-[var(--color-ink)] px-4 py-2 font-mono text-[11px] uppercase tracking-wider hover:bg-[var(--color-ink)]/5"
-            >
-              Practise the interview
-            </Link>
-            <span className="text-sm text-[var(--color-muted)]">
-              Out loud: find the evidence you have, put it on your CV, then
-              rehearse it with a hiring manager.
-            </span>
+            {result.previous ? (
+              <>
+                <Link href="/interview" className="border border-[var(--color-ink)] bg-[var(--color-ink)] px-4 py-2 font-mono text-[11px] uppercase tracking-wider text-[var(--color-paper)] hover:opacity-85">
+                  Practise the interview
+                </Link>
+                <Link href="/coach" className="border border-[var(--color-ink)] px-4 py-2 font-mono text-[11px] uppercase tracking-wider hover:bg-[var(--color-ink)]/5">
+                  Back to the coach
+                </Link>
+                <span className="text-sm text-[var(--color-muted)]">
+                  Your CV is updated. Next, rehearse saying it to a hiring
+                  manager &mdash; you get a debrief afterwards.
+                </span>
+              </>
+            ) : (
+              <>
+                {decisive.length > 0 && (
+                  <Link href="/coach" className="border border-[var(--color-ink)] bg-[var(--color-ink)] px-4 py-2 font-mono text-[11px] uppercase tracking-wider text-[var(--color-paper)] hover:opacity-85">
+                    Work on these with a coach
+                  </Link>
+                )}
+                <Link href="/interview" className={decisive.length > 0 ? "border border-[var(--color-ink)] px-4 py-2 font-mono text-[11px] uppercase tracking-wider hover:bg-[var(--color-ink)]/5" : "border border-[var(--color-ink)] bg-[var(--color-ink)] px-4 py-2 font-mono text-[11px] uppercase tracking-wider text-[var(--color-paper)] hover:opacity-85"}>
+                  Practise the interview
+                </Link>
+                <span className="text-sm text-[var(--color-muted)]">
+                  Out loud: find the evidence you have, put it on your CV, then
+                  rehearse it with a hiring manager.
+                </span>
+              </>
+            )}
           </div>
         )}
       </section>
