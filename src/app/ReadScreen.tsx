@@ -334,35 +334,36 @@ export function ReadScreen({
           </p>
         )}
         {voiceOn && (
-          // After a re-check the CV work is done, so the next step is to say
-          // it out loud: the interview leads, and the coach is a way back.
+          // The interview comes first (owner, 2026-10-15): it finds what the
+          // CV leaves out under real pressure, and the coach's review then
+          // works on the answers and the CV together. The walkthrough stays
+          // for whoever has not applied yet — and leads on a long shot, where
+          // the CV is the problem and an interview is practice at hearing no.
           <div className="flex flex-wrap items-center gap-3">
-            {result.previous ? (
+            {a.verdict === "long_shot" && !result.previous ? (
+              <>
+                <Link href="/coach" className="border border-[var(--color-ink)] bg-[var(--color-ink)] px-4 py-2 font-mono text-[11px] uppercase tracking-wider text-[var(--color-paper)] hover:opacity-85">
+                  Work on your CV with a coach
+                </Link>
+                <Link href="/interview" className="border border-[var(--color-ink)] px-4 py-2 font-mono text-[11px] uppercase tracking-wider hover:bg-[var(--color-ink)]/5">
+                  Practise the interview anyway
+                </Link>
+                <span className="text-sm text-[var(--color-muted)]">
+                  At this distance the CV is what to fix first.
+                </span>
+              </>
+            ) : (
               <>
                 <Link href="/interview" className="border border-[var(--color-ink)] bg-[var(--color-ink)] px-4 py-2 font-mono text-[11px] uppercase tracking-wider text-[var(--color-paper)] hover:opacity-85">
                   Practise the interview
                 </Link>
                 <Link href="/coach" className="border border-[var(--color-ink)] px-4 py-2 font-mono text-[11px] uppercase tracking-wider hover:bg-[var(--color-ink)]/5">
-                  Back to the coach
+                  {result.previous ? "Back to the coach" : "Work on your CV first"}
                 </Link>
                 <span className="text-sm text-[var(--color-muted)]">
-                  Your CV is updated. Next, rehearse saying it to a hiring
-                  manager &mdash; you get a debrief afterwards.
-                </span>
-              </>
-            ) : (
-              <>
-                {decisive.length > 0 && (
-                  <Link href="/coach" className="border border-[var(--color-ink)] bg-[var(--color-ink)] px-4 py-2 font-mono text-[11px] uppercase tracking-wider text-[var(--color-paper)] hover:opacity-85">
-                    Work on these with a coach
-                  </Link>
-                )}
-                <Link href="/interview" className={decisive.length > 0 ? "border border-[var(--color-ink)] px-4 py-2 font-mono text-[11px] uppercase tracking-wider hover:bg-[var(--color-ink)]/5" : "border border-[var(--color-ink)] bg-[var(--color-ink)] px-4 py-2 font-mono text-[11px] uppercase tracking-wider text-[var(--color-paper)] hover:opacity-85"}>
-                  Practise the interview
-                </Link>
-                <span className="text-sm text-[var(--color-muted)]">
-                  Out loud: find the evidence you have, put it on your CV, then
-                  rehearse it with a hiring manager.
+                  {result.previous
+                    ? "Your CV is updated. Rehearse saying it to a hiring manager."
+                    : "A mock call with the hiring manager, then your coach reviews your answers and your CV with you."}
                 </span>
               </>
             )}

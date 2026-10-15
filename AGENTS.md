@@ -20,6 +20,10 @@ still applies unless a section here says otherwise. Decisions made for the fork:
   never stored. The last interview's transcript and debrief live in the
   browser too (the coach's review needs the transcript); the next interview
   replaces them, and the debrief page deletes them on request.
+- **The flow is read → interview → coach review** (owner, 2026-10-15). The
+  review covers the answers *and* the CV; its `note_evidence` may quote the
+  interview as well as the review call. The walkthrough is the secondary path,
+  and leads only on a long shot.
 - **One interviewer: a hiring manager who also covers the recruiter screen**
   (owner, 2026-10-15). The recruiter agent was removed from `agents/`; its
   ElevenLabs agent still exists, unused. The plan is fixed before the call by

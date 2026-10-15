@@ -228,8 +228,8 @@ export function debriefBrief(
     ...base,
     mode: "debrief",
     opening: undersold
-      ? "Hi, I've been through your interview with the hiring manager. There's one place you undersold yourself, and that's the easiest thing to fix. Want to start there?"
-      : "Hi, I've been through your interview with the hiring manager. A few things went well and a couple are worth practising. Want to go through them?",
+      ? "Hi, I'm your coach. I've been through your interview with Sarah and your CV. There's one place you undersold yourself, and that's the easiest thing to fix. Want to start there?"
+      : "Hi, I'm your coach. I've been through your interview with Sarah and your CV. A few things went well, a couple are worth practising, and some of what you said belongs on your CV. Want to go through it?",
     debrief: [...(findings.length ? findings : ["(no findings)"]), ...deliveryLines].join("\n"),
     transcript,
   };

@@ -10,37 +10,43 @@ page, then rehearse saying it to a hiring manager.
 ## The flow
 
 ```
-read ──► coach walkthrough ──► re-check ──► mock interview ──► debrief ──► coach review
- │         (CV edits,           (same bar,     (hiring manager)   (scored in    (retry the weak
- │          noted evidence)      levels move)                      code)         answers out loud)
+read ──► mock interview ──► debrief ──► coach review ──► re-check ──► interview again
+ │         (Sarah, the          (scored     (answers AND CV:     (same bar,
+ │          hiring manager)      in code)    retries, CV edits)   levels move)
  └─ "What decides this application": the two requirements that move the outcome most
 ```
+
+The interview comes first (owner's call, 2026-10-15). It finds what the CV
+leaves out under real pressure, and the debrief already compares what was
+said with what the CV shows. So one coaching session afterwards can work on
+the answers and the CV together. An earlier design put a coach walkthrough
+before the interview; it is kept as a secondary path, for anyone who has not
+applied yet. On a **long shot** it leads, because there the CV is the
+problem and an interview is mostly practice at hearing no.
 
 1. **Read.** The posting becomes requirements, and every requirement gets a
    level from 0 to 3 with a verbatim quote behind it. The quick read is the
    default and is built to answer in under a minute.
-2. **Coach walkthrough.** The coach starts with the two requirements that
-   decide the application, the same two the screen leads with. For each one it
-   asks what you have actually done. CVs undersell, and the best evidence is
-   often not on the page. When you describe real work, the coach does two
-   things:
-   - It notes your exact words. They appear on screen and you tick the ones to
-     keep.
-   - It proposes a CV edit. The edit appears in place on your CV, with Accept
-     and Reject buttons.
-3. **Re-check.** Accepted edits and ticked statements are scored against
-   *the same requirements*, so the comparison is like for like. The screen
-   shows what moved ("moved from Partly there").
-4. **Mock interview.** One hiring manager, who also covers what a recruiter
-   screen would: background, motivation and logistics. It probes the decisive
-   requirements hardest, and it also asks about your strongest one.
-5. **Debrief.** What you said is scored against what your CV shows, with your
-   own words quoted and timestamped. The top three things to practise are
-   ranked first.
-6. **Coach review.** The same coach gets the debrief, the delivery counts and
-   the transcript. It goes through the weak answers, has you try each one
-   again out loud, judges the retry against the requirement, and turns a good
-   answer into a CV line in the same call.
+2. **Mock interview.** One hiring manager, Sarah, who also covers what a
+   recruiter screen would: background, motivation and logistics. She probes
+   the decisive requirements hardest, and also asks about your strongest one.
+3. **Debrief.** What you said is scored against what your CV shows, with your
+   own words quoted and timestamped. Delivery is counted: fillers, restarts
+   and answer length. The top three things to practise are ranked first.
+4. **Coach review.** The coach gets the debrief, the delivery counts, the
+   transcript and your CV. In order, it:
+   - puts on your CV what you said but it doesn't show;
+   - has you retry the weak answers out loud, judging each one against the
+     requirement;
+   - checks what decides the application.
+5. **Re-check.** Accepted edits and ticked statements are scored against
+   *the same requirements*, so the comparison is like for like, and the
+   screen shows what moved. The interview is then the next step again.
+
+**Secondary: the coach walkthrough.** The walkthrough starts from the read
+alone, on the two requirements that decide it. It finds the evidence your CV
+leaves out, notes your exact words, and proposes CV edits in place. After a
+re-check it follows up rather than starting over.
 
 ## Agents
 

@@ -184,7 +184,8 @@ function Room({
           <p className="text-[var(--color-muted)]">
             When the call ends you get a debrief: what you said, quoted back
             with the time you said it, against what your CV shows &mdash; and
-            what to practise first. Then you can go through it with your coach.
+            what to practise first. Then your coach goes through it with you:
+            your answers, and your CV.
           </p>
         </div>
 

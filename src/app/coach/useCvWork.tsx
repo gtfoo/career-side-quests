@@ -17,7 +17,13 @@ import { isSpokenGrounded } from "@/lib/pipeline/validate";
  */
 export type Spoken = { id: string; quote: string; requirementId?: string; ticked: boolean };
 
-export function useCvWork(read: ReadResult, captions: Caption[], onProposed?: () => void) {
+export function useCvWork(
+  read: ReadResult,
+  captions: Caption[],
+  onProposed?: () => void,
+  /** Other things the user said that a note may quote — the interview, in the review. */
+  alsoSaid = "",
+) {
   const a = read.assessment;
   const cv = read.candidateText ? cvOnly(read.candidateText) : null;
   // Edits belong to the read they were made against; a new read starts clean.
@@ -44,7 +50,7 @@ export function useCvWork(read: ReadResult, captions: Caption[], onProposed?: ()
     "note_evidence",
     (p: { quote?: string; requirement_id?: string }) => {
       const quote = String(p?.quote ?? "").trim();
-      const said = captions.filter((c) => c.role === "user").map((c) => c.text).join("\n");
+      const said = [...captions.filter((c) => c.role === "user").map((c) => c.text), alsoSaid].join("\n");
       // Spoken grounding: the recogniser glues words and keeps every "um",
       // and a quote should not fail on either.
       if (!isSpokenGrounded(quote, said)) {

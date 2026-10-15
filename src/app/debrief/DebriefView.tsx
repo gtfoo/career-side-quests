@@ -109,7 +109,14 @@ function View({
   // The review can put a better answer on the CV: same tools, same checks,
   // same re-check as the walkthrough.
   const [tab, setTab] = useState<"debrief" | "cv">("debrief");
-  const work = useCvWork(read, captions, () => setTab("cv"));
+  // In the review a note may quote the interview itself — "you said at
+  // 9:50 that wrong off-boarding fell 80-90%" is the point of reviewing it.
+  const work = useCvWork(
+    read,
+    captions,
+    () => setTab("cv"),
+    interview.turns.filter((t) => t.role === "user").map((t) => t.text).join("\n"),
+  );
 
   async function score() {
     setErr(null);
