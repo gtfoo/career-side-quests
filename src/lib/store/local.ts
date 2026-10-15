@@ -68,6 +68,8 @@ export type StoredState = {
   voiceConsentV2At?: string;
   /** CV edits from coach calls, tied to the read they were made against. */
   cvEdits?: { readKey: string; edits: import("@/lib/voice/cvEdit").CvEdit[] };
+  /** Whether the live transcript is shown during calls. Off unless turned on. */
+  showTranscript?: boolean;
   /** Set when the coach screen asks the start screen to re-run the read. */
   rerun?: boolean;
   /**

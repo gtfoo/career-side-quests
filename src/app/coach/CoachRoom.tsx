@@ -94,6 +94,11 @@ function Room({
   const [edits, setEdits] = useState<CvEdit[]>([]);
   type Spoken = { id: string; quote: string; requirementId?: string; ticked: boolean };
   const [spoken, setSpoken] = useState<Spoken[]>([]);
+  // Off by default: a call is closer to the real thing when you listen
+  // rather than read along. Hiding it changes only the screen — the
+  // transcript is still kept in this browser, because note_evidence checks
+  // the coach's notes against what the user actually said.
+  const [showTranscript, setShowTranscript] = useState(false);
   const [focusEdit, setFocusEdit] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
@@ -107,6 +112,7 @@ function Room({
     setConsented(Boolean(saved?.voiceConsentV2At));
     if (saved?.cvEdits?.readKey === readKey) setEdits(saved.cvEdits.edits);
     if (saved?.spoken?.readKey === readKey) setSpoken(saved.spoken.items);
+    setShowTranscript(Boolean(saved?.showTranscript));
   }, [readKey]);
 
   function saveSpoken(next: Spoken[]) {
@@ -450,6 +456,32 @@ function Room({
           </p>
         )}
 
+        <label className="flex cursor-pointer items-center justify-between gap-3 border-t border-[var(--color-rule)] pt-4">
+          <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--color-faint)]">
+            Show transcript
+          </span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={showTranscript}
+            onClick={() => {
+              const next = !showTranscript;
+              setShowTranscript(next);
+              local.save({ showTranscript: next });
+            }}
+            className={`relative h-5 w-9 rounded-full transition-colors ${
+              showTranscript ? "bg-[var(--color-carry)]" : "bg-[var(--color-rule)]"
+            }`}
+          >
+            <span
+              className={`absolute left-0 top-0.5 h-4 w-4 rounded-full bg-[var(--color-surface)] shadow transition-transform ${
+                showTranscript ? "translate-x-[18px]" : "translate-x-0.5"
+              }`}
+            />
+          </button>
+        </label>
+
+        {showTranscript && (
         <div className="flex max-h-[50vh] flex-col gap-2 overflow-y-auto" aria-live="polite">
           {captions.map((c, i) => (
             <p
@@ -466,6 +498,7 @@ function Room({
           ))}
           <div ref={captionsEnd} />
         </div>
+        )}
       </aside>
     </div>
   );
