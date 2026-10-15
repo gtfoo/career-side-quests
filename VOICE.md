@@ -47,7 +47,7 @@ read ──► coach walkthrough ──► re-check ──► mock interview ─
 | Agent | Model | Voice | Tools |
 |---|---|---|---|
 | Coach (`agents/coach.json`) | Claude Sonnet, low reasoning effort | Chris, 1.1× | `focus_requirement`, `propose_cv_edit`, `note_evidence`, `end_call` |
-| Hiring manager "Daniel" (`agents/hiring-manager.json`) | Claude Sonnet, low reasoning effort | Daniel, 1.05× | `end_call` |
+| Hiring manager "Sarah" (`agents/hiring-manager.json`) | Claude Sonnet, low reasoning effort | Sarah, 1.05× | `end_call` |
 
 The agents are code. `npm run push-agents -- --confirm` creates or updates
 them and records their ids in `agents/ids.json`.
