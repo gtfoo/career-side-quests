@@ -3,7 +3,9 @@
 import { useEffect, useState } from "react";
 import * as local from "@/lib/store/local";
 
-export type Caption = { role: "user" | "agent"; text: string };
+import { stamp, transcriptText, type Caption } from "./useCallLog";
+
+export type { Caption };
 
 /**
  * The live transcript, behind a switch that is off by default: a call is
@@ -13,6 +15,16 @@ export type Caption = { role: "user" | "agent"; text: string };
  */
 export function Transcript({ captions, agentLabel }: { captions: Caption[]; agentLabel: string }) {
   const [show, setShow] = useState(false);
+  const [copied, setCopied] = useState(false);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(transcriptText(captions, agentLabel));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
+  }
   useEffect(() => setShow(Boolean(local.load()?.showTranscript)), []);
 
   return (
@@ -42,6 +54,17 @@ export function Transcript({ captions, agentLabel }: { captions: Caption[]; agen
         </button>
       </label>
 
+      {captions.length > 0 && (
+        <button
+          type="button"
+          onClick={() => void copy()}
+          title="Copies every line with its time and how long each reply took"
+          className="self-start font-mono text-[10px] uppercase tracking-wider text-[var(--color-muted)] underline hover:text-[var(--color-ink)]"
+        >
+          {copied ? "Copied" : "Copy transcript with timings"}
+        </button>
+      )}
+
       {show && (
         <div className="flex max-h-[50vh] flex-col gap-2 overflow-y-auto" aria-live="polite">
           {captions.map((c, i) => (
@@ -49,9 +72,12 @@ export function Transcript({ captions, agentLabel }: { captions: Caption[]; agen
               key={i}
               className={`text-[13px] leading-relaxed ${c.role === "user" ? "text-[var(--color-muted)]" : ""}`}
             >
-              <span className="mr-1.5 font-mono text-[10px] uppercase tracking-wider text-[var(--color-faint)]">
-                {c.role === "user" ? "you" : agentLabel}
-              </span>
+              {/* Real spaces between the parts, so a copied selection keeps them. */}
+              <span className="font-mono text-[10px] text-[var(--color-faint)]">
+                [{stamp(c.at)}] {c.role === "user" ? "you" : agentLabel}
+                {c.afterText !== undefined && ` · ${c.afterText.toFixed(1)}s`}
+                {c.afterVoice !== undefined && ` (~${c.afterVoice.toFixed(1)}s after you stopped)`}
+              </span>{" "}
               {c.text}
             </p>
           ))}

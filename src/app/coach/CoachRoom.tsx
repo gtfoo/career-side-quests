@@ -9,13 +9,13 @@ import {
 } from "@elevenlabs/react";
 import * as local from "@/lib/store/local";
 import { Track, type ReadResult } from "../ReadScreen";
-import { cleanCaption } from "@/lib/voice/captions";
 import { CvPanel } from "./CvPanel";
 import { KeepTray, useCvWork } from "./useCvWork";
 import { decisiveRequirements } from "@/lib/pipeline/aggregate";
 import { Orb } from "../voice/Orb";
 import { VoiceConsent } from "../voice/VoiceConsent";
 import { Transcript, type Caption } from "../voice/Transcript";
+import { useCallLog, VoiceClock } from "../voice/useCallLog";
 
 /**
  * The coach walkthrough: the read on the left, the call on the right.
@@ -30,7 +30,7 @@ import { Transcript, type Caption } from "../voice/Transcript";
 
 export function CoachRoom({ signedIn }: { signedIn: boolean }) {
   const [read, setRead] = useState<ReadResult | null | undefined>(undefined);
-  const [captions, setCaptions] = useState<Caption[]>([]);
+  const log = useCallLog();
 
   useEffect(() => {
     setRead((local.load()?.result as ReadResult | undefined) ?? null);
@@ -50,14 +50,9 @@ export function CoachRoom({ signedIn }: { signedIn: boolean }) {
   }
 
   return (
-    <ConversationProvider
-      onMessage={(m) => {
-        const text = cleanCaption(m.message);
-        if (!text) return;
-        setCaptions((c) => [...c, { role: m.role === "user" ? "user" : "agent", text }]);
-      }}
-    >
-      <Room read={read} captions={captions} signedIn={signedIn} />
+    <ConversationProvider {...log.handlers}>
+      <VoiceClock heard={log.heard} />
+      <Room read={read} captions={log.captions} signedIn={signedIn} />
     </ConversationProvider>
   );
 }

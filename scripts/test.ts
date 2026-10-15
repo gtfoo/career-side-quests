@@ -59,6 +59,7 @@ import { finishAssessment } from "../src/lib/pipeline/assess";
 import { readEvents } from "../src/lib/readStream";
 import { CONFIRMATION_WORDS, answerDelivery, compare, delivery, numberTurns, practiseOrder, validateDebrief } from "../src/lib/pipeline/debrief";
 import { isSpokenGrounded } from "../src/lib/pipeline/validate";
+import { stamp, transcriptText, turnsText } from "../src/lib/voice/timing";
 import { coachBrief, debriefBrief, decisiveGaps, fence, interviewPlan } from "../src/lib/voice/brief";
 import { agentLlmSafe, voiceStatus } from "../src/lib/voice/gate";
 import { cleanCaption } from "../src/lib/voice/captions";
@@ -1625,6 +1626,29 @@ function debriefTests() {
   check("fillers per 100 words, across answers", dv.fillersPer100, 0.4);
   check("answers over two minutes are flagged", dv.long, ["U2"]);
   ok("an old transcript without end times still counts, untimed", answerDelivery({ id: "U1", role: "user", text: "um hello there", t: 3 }).seconds === null);
+
+  section("a transcript carries its timings when copied");
+  check("times show tenths of a second", stamp(73.45), "1:13.5");
+  check("and pad the seconds", stamp(5), "0:05.0");
+  const live = transcriptText(
+    [
+      { role: "agent", text: "Hi there.", at: 0.8 },
+      { role: "user", text: "Hello.", at: 4.2, floorAt: 2 },
+      { role: "agent", text: "Tell me more.", at: 5.1, afterText: 1.4, afterVoice: 2.3 },
+      { role: "user", text: "Sure.", at: 9, floorAt: 6 },
+      { role: "agent", text: "Go on.", at: 10, afterText: 3 },
+    ],
+    "coach",
+  );
+  ok("every line has its time and speaker", /\[0:04\.2\] you: Hello\./.test(live));
+  ok("a reply says how long it took, both ways", /\[0:05\.1\] coach \(replied 1\.4s after your words were transcribed, ~2\.3s after you stopped speaking\): Tell me more\./.test(live));
+  ok("a summary leads with the median and the slowest", /^Reply latency after transcription: median 2\.2s, slowest 3\.0s, over 2 replies\./.test(live));
+  const kept = numberTurns([
+    { role: "agent", text: "Question?", t: 1, end: 1, afterText: 1.26 },
+    { role: "user", text: "Answer.", t: 3, end: 40 },
+  ]);
+  check("a saved interview keeps each reply's latency", kept[0]!.afterText, 1.3);
+  ok("and a saved answer shows its span", /\[0:03\.0\] you \(answer 0:03\.0–0:40\.0, 37s\): Answer\./.test(turnsText(kept, "interviewer")));
 
   section("the CV comparison is arithmetic");
   check("strong on the CV, weak out loud: undersold", compare(3, 1, true), "undersold");

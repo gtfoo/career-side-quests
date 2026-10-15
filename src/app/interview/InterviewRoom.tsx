@@ -5,11 +5,11 @@ import { useEffect, useRef, useState } from "react";
 import { ConversationProvider, useConversationControls } from "@elevenlabs/react";
 import * as local from "@/lib/store/local";
 import type { ReadResult } from "../ReadScreen";
-import { cleanCaption } from "@/lib/voice/captions";
 import { numberTurns } from "@/lib/pipeline/debrief";
 import { Orb } from "../voice/Orb";
 import { VoiceConsent } from "../voice/VoiceConsent";
 import { Transcript, type Caption } from "../voice/Transcript";
+import { useCallLog, VoiceClock } from "../voice/useCallLog";
 
 /**
  * The mock interview: one hiring manager, who also covers what a recruiter
@@ -21,17 +21,9 @@ import { Transcript, type Caption } from "../voice/Transcript";
  * it — the server sees it once, to score, and keeps nothing.
  */
 
-type Line = { role: "user" | "agent"; text: string; t: number; end: number };
-
 export function InterviewRoom({ signedIn }: { signedIn: boolean }) {
   const [read, setRead] = useState<ReadResult | null | undefined>(undefined);
-  const [captions, setCaptions] = useState<Caption[]>([]);
-  const lines = useRef<Line[]>([]);
-  const startedAt = useRef<number | null>(null);
-  // When the floor last passed to the user. Their words arrive only once
-  // they finish, so this is the honest start of their answer — "eleven
-  // minutes in", not "thirteen", for an answer that took two.
-  const floorAt = useRef<number | null>(null);
+  const log = useCallLog();
   const askedIds = useRef<string[] | null>(null);
   const [ended, setEnded] = useState<string | null>(null);
 
@@ -57,7 +49,19 @@ export function InterviewRoom({ signedIn }: { signedIn: boolean }) {
     const ids = askedIds.current;
     askedIds.current = null; // once per call
     if (!ids || !read) return;
-    const turns = numberTurns(lines.current);
+    // A user's answer is timed from when the floor passed to them — their
+    // words arrive only once they finish, so "eleven minutes in", not
+    // "thirteen", for an answer that took two.
+    const turns = numberTurns(
+      log.latest.current.map((c) => ({
+        role: c.role,
+        text: c.text,
+        t: c.role === "user" ? (c.floorAt ?? c.at) : c.at,
+        end: c.at,
+        afterText: c.afterText,
+        afterVoice: c.afterVoice,
+      })),
+    );
     if (!turns.some((t) => t.role === "user")) {
       setEnded("The call ended before you said anything, so there's nothing to score.");
       return;
@@ -69,33 +73,16 @@ export function InterviewRoom({ signedIn }: { signedIn: boolean }) {
 
   return (
     <ConversationProvider
-      onConnect={() => {
-        startedAt.current = Date.now();
-      }}
-      onModeChange={({ mode }) => {
-        if (mode === "listening") floorAt.current = Date.now();
-      }}
-      onMessage={(m) => {
-        const text = cleanCaption(m.message);
-        if (!text) return;
-        const role = m.role === "user" ? "user" : "agent";
-        const now = Date.now();
-        const at = (ms: number) => (startedAt.current ? (ms - startedAt.current) / 1000 : 0);
-        const began = role === "user" && floorAt.current ? floorAt.current : now;
-        lines.current.push({ role, text, t: at(began), end: at(now) });
-        if (role === "user") floorAt.current = now;
-        setCaptions((c) => [...c, { role, text }]);
-      }}
+      {...log.handlers}
       onDisconnect={() => finish()}
     >
+      <VoiceClock heard={log.heard} />
       <Room
         read={read}
-        captions={captions}
+        captions={log.captions}
         signedIn={signedIn}
         ended={ended}
         onPlan={(ids) => {
-          lines.current = [];
-          setCaptions([]);
           setEnded(null);
           askedIds.current = ids;
         }}

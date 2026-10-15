@@ -35,11 +35,14 @@ export type Turn = {
   t: number;
   /** Seconds into the call when the turn's text arrived. Absent on older transcripts. */
   end?: number;
+  /** Agent turns: reply latency, as measured by useCallLog. Display only. */
+  afterText?: number;
+  afterVoice?: number;
 };
 
 /** Number raw call messages into turns. Pure, so a transcript replays identically. */
 export function numberTurns(
-  messages: Array<{ role: "user" | "agent"; text: string; t: number; end?: number }>,
+  messages: Array<{ role: "user" | "agent"; text: string; t: number; end?: number; afterText?: number; afterVoice?: number }>,
 ): Turn[] {
   let u = 0;
   let a = 0;
@@ -51,6 +54,8 @@ export function numberTurns(
       text: m.text.trim(),
       t: Math.max(0, Math.round(m.t)),
       ...(Number.isFinite(m.end) ? { end: Math.max(0, Math.round(m.end!)) } : {}),
+      ...(Number.isFinite(m.afterText) ? { afterText: Math.round(m.afterText! * 10) / 10 } : {}),
+      ...(Number.isFinite(m.afterVoice) ? { afterVoice: Math.round(m.afterVoice! * 10) / 10 } : {}),
     }));
 }
 

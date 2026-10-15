@@ -9,13 +9,13 @@ import {
 } from "@elevenlabs/react";
 import * as local from "@/lib/store/local";
 import { Track, type ReadResult } from "../ReadScreen";
-import { cleanCaption } from "@/lib/voice/captions";
 import { clock, delivery, LONG_ANSWER_SECONDS, type Debrief, type Delivery, type ValidatedFinding } from "@/lib/pipeline/debrief";
 import { CvPanel } from "../coach/CvPanel";
 import { KeepTray, useCvWork } from "../coach/useCvWork";
 import { Orb } from "../voice/Orb";
 import { VoiceConsent } from "../voice/VoiceConsent";
 import { Transcript, type Caption } from "../voice/Transcript";
+import { stamp, turnsText, turnTiming, useCallLog, VoiceClock } from "../voice/useCallLog";
 
 /**
  * The debrief: the interview scored, on the left, and the coach reviewing it
@@ -30,7 +30,7 @@ type Interview = NonNullable<local.StoredState["interview"]>;
 
 export function DebriefView({ signedIn }: { signedIn: boolean }) {
   const [state, setState] = useState<{ read: ReadResult | null; interview: Interview | null } | undefined>();
-  const [captions, setCaptions] = useState<Caption[]>([]);
+  const log = useCallLog();
 
   useEffect(() => {
     const saved = local.load();
@@ -54,14 +54,9 @@ export function DebriefView({ signedIn }: { signedIn: boolean }) {
   }
 
   return (
-    <ConversationProvider
-      onMessage={(m) => {
-        const text = cleanCaption(m.message);
-        if (!text) return;
-        setCaptions((c) => [...c, { role: m.role === "user" ? "user" : "agent", text }]);
-      }}
-    >
-      <View read={state.read} interview={state.interview} captions={captions} signedIn={signedIn} />
+    <ConversationProvider {...log.handlers}>
+      <VoiceClock heard={log.heard} />
+      <View read={state.read} interview={state.interview} captions={log.captions} signedIn={signedIn} />
     </ConversationProvider>
   );
 }
@@ -319,11 +314,13 @@ function View({
             The interview transcript
           </summary>
           <div className="mt-3 flex flex-col gap-2">
+            <CopyButton text={() => turnsText(interview.turns, "interviewer")} />
             {interview.turns.map((t) => (
               <p key={t.id} className={`text-[13px] leading-relaxed ${t.role === "user" ? "" : "text-[var(--color-muted)]"}`}>
-                <span className="mr-1.5 font-mono text-[10px] text-[var(--color-faint)]">
-                  {clock(t.t)} {t.role === "user" ? "you" : "interviewer"}
-                </span>
+                <span className="font-mono text-[10px] text-[var(--color-faint)]">
+                  [{stamp(t.t)}] {t.role === "user" ? "you" : "interviewer"}
+                  {turnTiming(t)}
+                </span>{" "}
                 {t.text}
               </p>
             ))}
@@ -493,5 +490,26 @@ function Stat({ value, label, note, warn }: { value: string; label: string; note
       <span className="text-[12px]">{label}</span>
       <span className="text-[11px] text-[var(--color-faint)]">{note}</span>
     </div>
+  );
+}
+
+function CopyButton({ text }: { text: () => string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(text());
+          setCopied(true);
+          setTimeout(() => setCopied(false), 2000);
+        } catch {
+          setCopied(false);
+        }
+      }}
+      className="self-start font-mono text-[10px] uppercase tracking-wider text-[var(--color-muted)] underline hover:text-[var(--color-ink)]"
+    >
+      {copied ? "Copied" : "Copy transcript with timings"}
+    </button>
   );
 }
