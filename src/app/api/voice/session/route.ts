@@ -1,7 +1,8 @@
 import { currentUser } from "@/auth";
 import { LIMITS, check, tooMany } from "@/lib/ratelimit";
 import { agentId, voiceStatus } from "@/lib/voice/gate";
-import { coachBrief, interviewPlan, type ReadForVoice } from "@/lib/voice/brief";
+import { coachBrief, debriefBrief, interviewPlan, type ReadForVoice } from "@/lib/voice/brief";
+import { numberTurns, type Debrief, type Turn } from "@/lib/pipeline/debrief";
 import { conversationToken } from "@/lib/voice/elevenlabs";
 
 /**
@@ -31,7 +32,7 @@ export async function POST(request: Request) {
   const rate = check(`voice:${user.id}`, LIMITS.voice);
   if (!rate.ok) return tooMany(rate, "calls");
 
-  let body: { kind?: string; read?: ReadForVoice };
+  let body: { kind?: string; read?: ReadForVoice; debrief?: Debrief; turns?: Turn[] };
   try {
     body = await request.json();
   } catch {
@@ -50,14 +51,35 @@ export async function POST(request: Request) {
       const { token } = await conversationToken(agentId("coach")!);
       return Response.json({ ok: true, conversationToken: token, dynamicVariables: coachBrief(read) });
     }
+    if (body.kind === "debrief") {
+      // The coach reviewing an interview: the findings the debrief kept, and
+      // the transcript, which lives in the user's browser and is sent only
+      // for this call.
+      if (!Array.isArray(body.debrief?.findings) || !Array.isArray(body.turns)) {
+        return Response.json({ ok: false, message: "No interview to review." }, { status: 400 });
+      }
+      const turns = numberTurns(
+        body.turns.slice(0, 200).map((t) => ({
+          role: t?.role === "user" ? ("user" as const) : ("agent" as const),
+          text: typeof t?.text === "string" ? t.text.slice(0, 2000) : "",
+          t: Number.isFinite(t?.t) ? t.t : 0,
+        })),
+      );
+      const { token } = await conversationToken(agentId("coach")!);
+      return Response.json({
+        ok: true,
+        conversationToken: token,
+        dynamicVariables: debriefBrief(read, body.debrief!, turns),
+      });
+    }
     if (body.kind === "interview") {
       const plan = interviewPlan(read);
-      const { token } = await conversationToken(agentId("recruiter")!);
+      const { token } = await conversationToken(agentId("hiring_manager")!);
       return Response.json({
         ok: true,
         conversationToken: token,
         dynamicVariables: plan.dynamicVariables,
-        plan: { recruiterIds: plan.recruiterIds, hmIds: plan.hmIds },
+        plan: { askedIds: plan.askedIds },
       });
     }
     return Response.json({ ok: false, message: "unknown call kind" }, { status: 400 });

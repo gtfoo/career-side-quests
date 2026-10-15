@@ -1,0 +1,394 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import {
+  ConversationProvider,
+  useConversationClientTool,
+  useConversationControls,
+} from "@elevenlabs/react";
+import * as local from "@/lib/store/local";
+import { Track, type ReadResult } from "../ReadScreen";
+import { cleanCaption } from "@/lib/voice/captions";
+import { clock, type Debrief, type Turn, type ValidatedFinding } from "@/lib/pipeline/debrief";
+import { Orb } from "../voice/Orb";
+import { VoiceConsent } from "../voice/VoiceConsent";
+import { Transcript, type Caption } from "../voice/Transcript";
+
+/**
+ * The debrief: the interview scored, on the left, and the coach reviewing it
+ * with you, on the right.
+ *
+ * Scored here rather than at the end of the call so a failed scoring can be
+ * retried without redoing the interview. The transcript stays in this
+ * browser; it goes to the server once to score and once to brief the coach.
+ */
+
+type Interview = NonNullable<local.StoredState["interview"]>;
+
+export function DebriefView({ signedIn }: { signedIn: boolean }) {
+  const [state, setState] = useState<{ read: ReadResult | null; interview: Interview | null } | undefined>();
+  const [captions, setCaptions] = useState<Caption[]>([]);
+
+  useEffect(() => {
+    const saved = local.load();
+    const read = (saved?.result as ReadResult | undefined) ?? null;
+    const interview =
+      read && saved?.interview?.readKey === local.readKeyOf(read) ? saved.interview : null;
+    setState({ read, interview });
+  }, []);
+
+  if (state === undefined) return null;
+  if (!state.read || !state.interview) {
+    return (
+      <p className="py-10 text-sm">
+        There&rsquo;s no interview to debrief on this device.{" "}
+        <Link href={state.read ? "/interview" : "/"} className="underline">
+          {state.read ? "Do a mock interview" : "Run a read first"}
+        </Link>
+        .
+      </p>
+    );
+  }
+
+  return (
+    <ConversationProvider
+      onMessage={(m) => {
+        const text = cleanCaption(m.message);
+        if (!text) return;
+        setCaptions((c) => [...c, { role: m.role === "user" ? "user" : "agent", text }]);
+      }}
+    >
+      <View read={state.read} interview={state.interview} captions={captions} signedIn={signedIn} />
+    </ConversationProvider>
+  );
+}
+
+const COMPARISON: Record<string, { word: string; note: string; tone: string }> = {
+  undersold: {
+    word: "Undersold",
+    note: "Your CV shows more than you said. The evidence exists — say it.",
+    tone: "text-[var(--color-gap)]",
+  },
+  unsupported: {
+    word: "Not on your CV",
+    note: "You said more than your CV shows. Add it, or expect to be pressed on it.",
+    tone: "text-[var(--color-gap)]",
+  },
+  consistent: {
+    word: "Consistent",
+    note: "What you said matches your CV.",
+    tone: "text-[var(--color-carry)]",
+  },
+};
+
+const SPOKEN_WORDS = [
+  "Not shown in the answer",
+  "Asserted, no example",
+  "Described, not specific",
+  "A specific example",
+];
+
+function View({
+  read,
+  interview,
+  captions,
+  signedIn,
+}: {
+  read: ReadResult;
+  interview: Interview;
+  captions: Caption[];
+  signedIn: boolean;
+}) {
+  const [debrief, setDebrief] = useState<Debrief | null>(null);
+  const [scoring, setScoring] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [focused, setFocused] = useState<string | null>(null);
+  const [consented, setConsented] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const [callErr, setCallErr] = useState<string | null>(null);
+  const rows = useRef<Record<string, HTMLDivElement | null>>({});
+  const { startSession, endSession } = useConversationControls();
+
+  async function score() {
+    setErr(null);
+    setScoring(true);
+    try {
+      const res = await fetch("/api/debrief", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          target: read.target,
+          matches: read.assessment.matches,
+          askedIds: interview.askedIds,
+          turns: interview.turns,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        setErr(data?.message ?? "Could not score the interview.");
+        return;
+      }
+      setDebrief(data.debrief);
+      local.save({ debrief: { endedAt: interview.endedAt, result: data.debrief } });
+    } catch {
+      setErr("Could not reach the server. Check your connection and try again.");
+    } finally {
+      setScoring(false);
+    }
+  }
+
+  useEffect(() => {
+    const saved = local.load();
+    setConsented(Boolean(saved?.voiceConsentV2At));
+    if (saved?.debrief?.endedAt === interview.endedAt) setDebrief(saved.debrief.result);
+    else if (signedIn) void score();
+    // Scores once per interview; score() is stable enough for that.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [interview.endedAt, signedIn]);
+
+  useConversationClientTool("focus_requirement", (p: { requirement_id?: string }) => {
+    const id = String(p?.requirement_id ?? "").trim().toUpperCase();
+    if (debrief?.findings.some((f) => f.requirementId === id)) setFocused(id);
+  });
+  useEffect(() => {
+    if (focused) rows.current[focused]?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [focused]);
+
+  async function startReview() {
+    if (!debrief) return;
+    setCallErr(null);
+    setStarting(true);
+    try {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        stream.getTracks().forEach((t) => t.stop());
+      } catch {
+        setCallErr(
+          "The microphone is blocked. Allow microphone access for this site in your browser's address bar, then try again.",
+        );
+        return;
+      }
+      const res = await fetch("/api/voice/session", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          kind: "debrief",
+          read: {
+            mode: read.mode,
+            target: read.target,
+            assessment: read.assessment,
+            candidateText: read.candidateText,
+          },
+          debrief,
+          turns: interview.turns,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        setCallErr(data?.message ?? "Could not start the call.");
+        return;
+      }
+      startSession({
+        conversationToken: data.conversationToken,
+        connectionType: "webrtc",
+        dynamicVariables: data.dynamicVariables,
+      });
+    } finally {
+      setStarting(false);
+    }
+  }
+
+  function forget() {
+    local.save({ interview: undefined, debrief: undefined });
+    window.location.assign("/interview");
+  }
+
+  const practise = debrief?.practise ?? [];
+  const findings = debrief
+    ? [...debrief.findings].sort((x, y) => {
+        const ix = practise.indexOf(x.requirementId);
+        const iy = practise.indexOf(y.requirementId);
+        return (ix === -1 ? 9 : ix) - (iy === -1 ? 9 : iy);
+      })
+    : [];
+  const minutes = Math.max(1, Math.round((interview.turns.at(-1)?.t ?? 0) / 60));
+
+  return (
+    <div className="grid grid-cols-[1fr_380px] items-start gap-6">
+      <section className="flex flex-col gap-5">
+        <div>
+          <span className="font-mono text-[10px] uppercase tracking-[0.15em] text-[var(--color-faint)]">
+            {read.target.title}
+            {read.target.company ? ` — ${read.target.company}` : ""} · {minutes} min interview
+          </span>
+          <h1 className="font-serif text-3xl font-semibold">Interview debrief</h1>
+        </div>
+
+        {!signedIn && !debrief && (
+          <p className="text-sm">
+            <Link href="/signin?next=/debrief" className="underline">
+              Sign in
+            </Link>{" "}
+            to score your interview.
+          </p>
+        )}
+        {scoring && <p className="text-sm text-[var(--color-muted)]">Scoring what you said&hellip;</p>}
+        {err && (
+          <p className="border-l-2 border-[var(--color-block)] bg-[var(--color-block)]/8 p-3 text-sm">
+            {err}{" "}
+            <button type="button" onClick={() => void score()} className="underline">
+              Try again
+            </button>
+          </p>
+        )}
+
+        {debrief && (
+          <>
+            <p className="text-sm leading-relaxed text-[var(--color-muted)]">
+              Only your own words count, quoted exactly with the time you said
+              them. Each answer is compared with what your CV already shows.
+              Practise the first {practise.length === 1 ? "one" : practise.length} before the real thing.
+            </p>
+            <div className="border border-[var(--color-rule)] bg-[var(--color-surface)]">
+              {findings.map((f) => (
+                <FindingRow
+                  key={f.requirementId}
+                  f={f}
+                  practiseRank={practise.indexOf(f.requirementId)}
+                  on={focused === f.requirementId}
+                  setRef={(el) => {
+                    rows.current[f.requirementId] = el;
+                  }}
+                />
+              ))}
+            </div>
+          </>
+        )}
+
+        <details className="text-sm">
+          <summary className="cursor-pointer font-mono text-[11px] uppercase tracking-wider text-[var(--color-faint)]">
+            The interview transcript
+          </summary>
+          <div className="mt-3 flex flex-col gap-2">
+            {interview.turns.map((t) => (
+              <p key={t.id} className={`text-[13px] leading-relaxed ${t.role === "user" ? "" : "text-[var(--color-muted)]"}`}>
+                <span className="mr-1.5 font-mono text-[10px] text-[var(--color-faint)]">
+                  {clock(t.t)} {t.role === "user" ? "you" : "interviewer"}
+                </span>
+                {t.text}
+              </p>
+            ))}
+          </div>
+        </details>
+
+        <div className="flex flex-wrap items-center gap-4 text-sm">
+          <Link href="/interview" className="underline">
+            Practise again
+          </Link>
+          <button type="button" onClick={forget} className="text-[var(--color-muted)] underline">
+            Delete this interview from this browser
+          </button>
+        </div>
+      </section>
+
+      <aside className="sticky top-6 flex flex-col gap-4 border border-[var(--color-rule)] bg-[var(--color-surface)] p-5">
+        <span className="font-serif text-lg font-semibold">Review with your coach</span>
+        <span className="text-[13px] text-[var(--color-muted)]">
+          Your coach has the debrief and the transcript. You&rsquo;ll go through
+          what to practise and try those answers again, out loud.
+        </span>
+        {!consented ? (
+          <VoiceConsent
+            onAccept={() => {
+              local.save({ voiceConsentV2At: new Date().toISOString() });
+              setConsented(true);
+            }}
+          />
+        ) : (
+          <Orb
+            label="Coach"
+            busy={starting}
+            disabled={!debrief}
+            onStart={() =>
+              signedIn ? void startReview() : window.location.assign("/signin?next=/debrief")
+            }
+            onEnd={() => endSession()}
+          />
+        )}
+        {callErr && (
+          <p className="border-l-2 border-[var(--color-block)] bg-[var(--color-block)]/8 p-3 text-sm">{callErr}</p>
+        )}
+        <Transcript captions={captions} agentLabel="coach" />
+      </aside>
+    </div>
+  );
+}
+
+function FindingRow({
+  f,
+  practiseRank,
+  on,
+  setRef,
+}: {
+  f: ValidatedFinding;
+  practiseRank: number;
+  on: boolean;
+  setRef: (el: HTMLDivElement | null) => void;
+}) {
+  const cmp = f.comparison ? COMPARISON[f.comparison] : null;
+  return (
+    <div
+      ref={setRef}
+      className={`flex flex-col gap-2 border-b border-[var(--color-rule)]/60 p-4 transition-colors last:border-b-0 ${
+        on ? "bg-[var(--color-carry)]/10 outline outline-2 outline-[var(--color-carry)]" : ""
+      }`}
+    >
+      <div className="grid grid-cols-[1fr_110px_150px] items-center gap-3">
+        <span className="text-sm">
+          {f.requirement}
+          {practiseRank >= 0 && (
+            <span className="ml-2 font-mono text-[10px] uppercase tracking-wider text-[var(--color-gap)]">
+              practise {practiseRank === 0 ? "first" : `#${practiseRank + 1}`}
+            </span>
+          )}
+        </span>
+        {f.covered ? <Track level={f.spokenLevel} /> : <span />}
+        <span className="text-right font-mono text-[11px] text-[var(--color-muted)]">
+          {f.covered ? SPOKEN_WORDS[f.spokenLevel] : "Not reached"}
+        </span>
+      </div>
+
+      {f.quote && (
+        <q className="block border-l-2 border-[var(--color-rule)] pl-3 text-sm">
+          {f.quote}
+          {f.t !== null && (
+            <span className="ml-2 font-mono text-[10px] not-italic text-[var(--color-faint)]">{clock(f.t)}</span>
+          )}
+        </q>
+      )}
+      {cmp && (
+        <p className="text-[13px]">
+          <span className={`mr-2 font-mono text-[10px] uppercase tracking-wider ${cmp.tone}`}>{cmp.word}</span>
+          {cmp.note}
+          {f.comparison !== "unsupported" && f.cvQuote && (
+            <span className="text-[var(--color-muted)]"> Your CV: &ldquo;{f.cvQuote}&rdquo;</span>
+          )}
+        </p>
+      )}
+      {f.covered && f.spokenLevel < 3 && f.missing && (
+        <p className="text-[13px] text-[var(--color-muted)]">
+          <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--color-faint)]">
+            A stronger answer{" "}
+          </span>
+          {f.missing}
+        </p>
+      )}
+      {!f.covered && (
+        <p className="text-[13px] text-[var(--color-muted)]">
+          The interview didn&rsquo;t get to this. Have an example ready anyway.
+        </p>
+      )}
+    </div>
+  );
+}

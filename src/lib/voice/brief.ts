@@ -1,5 +1,6 @@
 import { decisiveRequirements } from "@/lib/pipeline/aggregate";
 import type { Assessment, Gap, JobTarget, Requirement } from "@/lib/schema";
+import { clock, type Debrief, type Turn } from "@/lib/pipeline/debrief";
 import { cvOnly } from "./cvEdit";
 
 /**
@@ -123,22 +124,90 @@ export function coachBrief(read: ReadForVoice): Record<string, string> {
 
   return {
     mode: "walkthrough",
+    opening: `Hi, I'm your AI coach. I've gone through your CV against the ${target.title} role, and two things really decide this one. Want to go through them?`,
     role_title: target.title,
     company: target.company ?? "the company",
     brief,
     cv: cvForCoach(read.candidateText),
+    // Every variable the prompt names must be sent, in both modes.
+    debrief: "(none — this call is the walkthrough, not an interview review)",
+    transcript: "(none)",
+    // The prompt tells the coach to write a missing figure as {{placeholder}},
+    // and ElevenLabs reads any {{name}} as a variable to fill. Filling it with
+    // itself keeps the instruction readable and the variable never missing.
+    placeholder: "{{placeholder}}",
+  };
+}
+
+/** Longest transcript the coach is given; a 25-minute interview is well under. */
+const TRANSCRIPT_MAX = 20000;
+
+const COMPARISON: Record<string, string> = {
+  undersold: "UNDERSOLD — the CV shows more than they said; the cheapest fix",
+  unsupported: "UNSUPPORTED — said more than the CV shows; get it onto the CV or expect to be pressed",
+  consistent: "consistent with the CV",
+};
+
+/**
+ * The coach, reviewing a mock interview. Same agent, same voice, mode
+ * "debrief": it gets the read, the verified findings and the transcript, so
+ * it can say "at 4:10 you said…" and be right. The findings are what plain
+ * code kept after checking every quote against the user's own turns; the
+ * coach talks about those, not its own fresh judgement of the transcript.
+ */
+export function debriefBrief(
+  read: ReadForVoice,
+  debrief: Debrief,
+  turns: Turn[],
+): Record<string, string> {
+  const base = coachBrief(read);
+  const practise = new Set(debrief.practise);
+  const findings = debrief.findings.map((f) =>
+    [
+      `- ${f.requirementId} ${f.requirement}${practise.has(f.requirementId) ? " | PRACTISE FIRST" : ""}`,
+      f.covered
+        ? `  in the interview: level ${f.spokenLevel} of 3${f.quote ? `, at ${clock(f.t)} they said ${fence(f.quote)}` : ", no answer that showed it"}`
+        : "  in the interview: not reached",
+      `  on the CV: level ${f.cvLevel} of 3${f.cvQuote ? ` — ${fence(f.cvQuote)}` : ""}`,
+      f.comparison ? `  comparison: ${COMPARISON[f.comparison]}` : null,
+      f.covered ? `  a stronger answer would include: ${fence(f.missing, 240)}` : null,
+    ]
+      .filter(Boolean)
+      .join("\n"),
+  );
+
+  const lines = turns.map(
+    (t) =>
+      `[${clock(t.t)}] ${t.role === "user" ? "CANDIDATE" : "INTERVIEWER"}: ${t.text.replace(/<\/?transcript>/gi, "").replace(/\s+/g, " ")}`,
+  );
+  let transcript = lines.join("\n");
+  if (transcript.length > TRANSCRIPT_MAX) transcript = `${transcript.slice(0, TRANSCRIPT_MAX)}\n[…truncated]`;
+
+  const undersold = debrief.findings.some((f) => f.comparison === "undersold");
+  return {
+    ...base,
+    mode: "debrief",
+    opening: undersold
+      ? "Hi, I've been through your interview with the hiring manager. There's one place you undersold yourself, and that's the easiest thing to fix. Want to start there?"
+      : "Hi, I've been through your interview with the hiring manager. A few things went well and a couple are worth practising. Want to go through them?",
+    debrief: findings.length ? findings.join("\n") : "(no findings)",
+    transcript,
   };
 }
 
 /**
- * The mock interview, decided before the call so the debrief can score the
- * same requirements that were asked about. Deterministic: same read, same plan.
+ * The mock interview, decided before the call so the debrief scores the same
+ * requirements that were asked about. Deterministic: same read, same plan.
+ *
+ * One interviewer — a hiring manager who also covers what a recruiter screen
+ * would (background, motivation, logistics). A handoff between two agents was
+ * the original design; collapsing it (owner, 2026-10-15) removes a point
+ * where the plan could be lost between agents, and is closer to a first-round
+ * call at a small company.
  */
 export type InterviewPlan = {
-  /** Requirement ids the recruiter covers (relevant experience). */
-  recruiterIds: string[];
-  /** Requirement ids the hiring manager digs into. */
-  hmIds: string[];
+  /** Every requirement the interview asks about, in the order asked. */
+  askedIds: string[];
   dynamicVariables: Record<string, string>;
 };
 
@@ -150,16 +219,19 @@ export function interviewPlan(read: ReadForVoice): InterviewPlan {
       y.weight * (y.mustHave ? 2 : 1) - x.weight * (x.mustHave ? 2 : 1) ||
       x.id.localeCompare(y.id),
   );
-  const recruiterIds = byWeight.slice(0, 2).map((r) => r.id);
 
-  // The hiring manager tests the read's decisive gaps, plus its strongest
-  // requirement — an interview that only probes weaknesses is not a realistic
-  // one, and the strength is where "undersold" shows up.
+  // The decisive gaps get the hardest probing; the strongest requirement is
+  // asked too — an interview that only probes weaknesses is not a realistic
+  // one, and a strength is where "undersold" shows up.
   const decisive = decisiveGaps(read, 2);
   const strongest = [...reqs]
     .filter((r) => !decisive.includes(r.id))
     .sort((x, y) => levelOf(read, y.id) - levelOf(read, x.id) || y.weight - x.weight)[0];
-  const hmIds = [...decisive, ...(strongest ? [strongest.id] : [])];
+  const experience = byWeight
+    .map((r) => r.id)
+    .filter((id) => !decisive.includes(id) && id !== strongest?.id)
+    .slice(0, 1);
+  const askedIds = [...experience, ...decisive, ...(strongest ? [strongest.id] : [])];
 
   const byId = new Map(reqs.map((r) => [r.id, r]));
   const line = (id: string) => {
@@ -175,29 +247,25 @@ export function interviewPlan(read: ReadForVoice): InterviewPlan {
       : null,
   ].filter(Boolean);
 
-  const recruiter_plan = [
-    "1. Background: ask them to walk you through their background briefly.",
-    "2. Relevant experience — one question each:",
-    ...recruiterIds.map(line),
-    `3. Motivation: why this role, and why ${target.company ?? "this company"}.`,
-    "4. Logistics:",
+  const interview_plan = [
+    "1. Opening: ask them to walk you through their background briefly.",
+    "2. Relevant experience — one question each, a specific example each:",
+    ...[...experience, ...(strongest ? [strongest.id] : [])].map(line),
+    "3. The areas that matter most for this role. Dig into each: ask for one specific example (the situation, what they personally did, the result). If the answer is vague, ask one follow-up for specifics, then move on:",
+    ...decisive.map(line),
+    `4. Motivation: why this role, and why ${target.company ?? "this company"}.`,
+    "5. Logistics:",
     ...logistics,
-  ].join("\n");
-
-  const hm_plan = [
-    "Dig into each of these. For each: ask for one specific example (the situation, what they did, the result). If the answer is vague, ask one follow-up for specifics, then move on.",
-    ...hmIds.map(line),
-    "Close by asking: do you have any questions for me?",
+    "6. Close: ask whether they have any questions for you, answer briefly and generically, thank them, and end the call.",
   ].join("\n");
 
   return {
-    recruiterIds,
-    hmIds,
+    askedIds,
     dynamicVariables: {
       role_title: target.title,
       company: target.company ?? "the company",
-      recruiter_plan,
-      hm_plan,
+      interview_plan,
+      cv: cvForCoach(read.candidateText),
     },
   };
 }

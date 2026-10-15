@@ -341,9 +341,15 @@ export function ReadScreen({
             >
               Work on these with a coach
             </Link>
+            <Link
+              href="/interview"
+              className="border border-[var(--color-ink)] px-4 py-2 font-mono text-[11px] uppercase tracking-wider hover:bg-[var(--color-ink)]/5"
+            >
+              Practise the interview
+            </Link>
             <span className="text-sm text-[var(--color-muted)]">
-              Out loud: find the evidence you have, put it on your CV, and
-              re-check.
+              Out loud: find the evidence you have, put it on your CV, then
+              rehearse it with a hiring manager.
             </span>
           </div>
         )}

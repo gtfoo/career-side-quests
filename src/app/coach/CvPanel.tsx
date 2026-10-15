@@ -17,6 +17,8 @@ export function CvPanel({
   onAccept,
   onReject,
   onRerun,
+  versions,
+  onRestore,
 }: {
   cv: string;
   edits: CvEdit[];
@@ -24,6 +26,9 @@ export function CvPanel({
   onAccept: (id: string) => void;
   onReject: (id: string) => void;
   onRerun: () => void;
+  /** Re-checks that applied edits since the CV was uploaded; 0 when it is the original. */
+  versions: number;
+  onRestore: () => void;
 }) {
   const marks = useRef<Record<string, HTMLSpanElement | null>>({});
   const [copied, setCopied] = useState(false);
@@ -77,8 +82,19 @@ export function CvPanel({
     <div className="flex flex-col border border-[var(--color-rule)] bg-[var(--color-surface)]">
       <div className="flex flex-wrap items-center gap-3 border-b border-[var(--color-rule)] p-3">
         <span className="mr-auto font-mono text-[10px] uppercase tracking-wider text-[var(--color-faint)]">
+          {versions ? `Version ${versions + 1} · ` : "Original · "}
           {accepted} accepted{pending ? ` · ${pending} to review` : ""}
         </span>
+        {versions > 0 && (
+          <button
+            type="button"
+            onClick={onRestore}
+            title="Go back to the CV you uploaded and re-check against the same requirements"
+            className="font-mono text-[10px] uppercase tracking-wider text-[var(--color-muted)] underline hover:text-[var(--color-ink)]"
+          >
+            Restore original
+          </button>
+        )}
         <button
           type="button"
           onClick={() => void copy()}

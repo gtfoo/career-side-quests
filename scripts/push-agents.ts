@@ -10,9 +10,9 @@
  *
  * It writes to the ElevenLabs account but costs nothing — agents are billed per
  * call, not per config — so it needs --confirm rather than --allow-spend.
- * Placeholders resolved here: "@agent:<name>" and "@tool:<name>", because the
- * recruiter's transfer rule names the hiring manager by an id that only exists
- * once the hiring manager has been pushed.
+ * Placeholders resolved here: "@agent:<name>" and "@tool:<name>", because
+ * an agent config can name another agent or a tool by an id that only exists
+ * once that agent or tool has been pushed.
  */
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -26,7 +26,6 @@ const IDS = join(DIR, "ids.json");
 const AGENTS = [
   { key: "hiring_manager", file: "hiring-manager.json" },
   { key: "coach", file: "coach.json" },
-  { key: "recruiter", file: "recruiter.json" },
 ] as const;
 
 type Ids = Record<string, string>;

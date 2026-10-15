@@ -130,6 +130,7 @@ export function StartForm() {
         // Replace rather than append, so reading the same profile twice does
         // not double-count it as evidence.
         setDocs((d) => [...d.filter((x) => x.filename !== data.doc.filename), data.doc]);
+        keepInOriginal(data.doc);
         setGh("");
       } else {
         setGhErr(data.message);
@@ -340,6 +341,16 @@ export function StartForm() {
     }
   }
 
+  // Coach edits change `docs`; the untouched originals are kept beside them.
+  // A document added afterwards has no edits, so it joins the originals as is
+  // — restoring the original CV must not drop it.
+  function keepInOriginal(doc: local.StoredDoc) {
+    const original = local.load()?.originalDocs;
+    if (original) {
+      local.save({ originalDocs: [...original.filter((x) => x.filename !== doc.filename), doc] });
+    }
+  }
+
   async function upload(files: FileList | null) {
     if (!files?.length) return;
     setUploading(true);
@@ -350,7 +361,10 @@ export function StartForm() {
       try {
         const res = await fetch("/api/evidence", { method: "POST", body });
         const data = await res.json();
-        if (data.ok) setDocs((d) => [...d, data.doc]);
+        if (data.ok) {
+          setDocs((d) => [...d, data.doc]);
+          keepInOriginal(data.doc);
+        }
         else setUploadErr(data.message);
       } catch {
         setUploadErr("Upload failed. Try again.");

@@ -16,11 +16,10 @@ import pushed from "../../../agents/ids.json";
  * failing check means no call can start, not merely a hidden button.
  */
 
-export type VoiceAgent = "coach" | "recruiter" | "hiring_manager";
+export type VoiceAgent = "coach" | "hiring_manager";
 
 const AGENT_ENV: Record<VoiceAgent, string> = {
   coach: "ELEVENLABS_COACH_AGENT_ID",
-  recruiter: "ELEVENLABS_RECRUITER_AGENT_ID",
   hiring_manager: "ELEVENLABS_HM_AGENT_ID",
 };
 

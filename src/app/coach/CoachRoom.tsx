@@ -16,6 +16,7 @@ import { isGrounded } from "@/lib/pipeline/validate";
 import { decisiveRequirements } from "@/lib/pipeline/aggregate";
 import { Orb } from "../voice/Orb";
 import { VoiceConsent } from "../voice/VoiceConsent";
+import { Transcript, type Caption } from "../voice/Transcript";
 
 /**
  * The coach walkthrough: the read on the left, the call on the right.
@@ -27,8 +28,6 @@ import { VoiceConsent } from "../voice/VoiceConsent";
  * The read comes from this browser, where it already lives. The captions are
  * kept here too and nowhere else.
  */
-
-type Caption = { role: "user" | "agent"; text: string };
 
 export function CoachRoom({ signedIn }: { signedIn: boolean }) {
   const [read, setRead] = useState<ReadResult | null | undefined>(undefined);
@@ -90,20 +89,14 @@ function Room({
   const [tab, setTab] = useState<"reqs" | "cv">("reqs");
   const cv = read.candidateText ? cvOnly(read.candidateText) : null;
   // Edits belong to the read they were made against; a new read starts clean.
-  const readKey = `${read.capturedAt}|${read.target.title}`;
+  const readKey = local.readKeyOf(read);
   const [edits, setEdits] = useState<CvEdit[]>([]);
   type Spoken = { id: string; quote: string; requirementId?: string; ticked: boolean };
   const [spoken, setSpoken] = useState<Spoken[]>([]);
-  // Off by default: a call is closer to the real thing when you listen
-  // rather than read along. Hiding it changes only the screen — the
-  // transcript is still kept in this browser, because note_evidence checks
-  // the coach's notes against what the user actually said.
-  const [showTranscript, setShowTranscript] = useState(false);
   const [focusEdit, setFocusEdit] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   const rows = useRef<Record<string, HTMLDivElement | null>>({});
-  const captionsEnd = useRef<HTMLDivElement | null>(null);
 
   const { startSession, endSession } = useConversationControls();
 
@@ -112,7 +105,6 @@ function Room({
     setConsented(Boolean(saved?.voiceConsentV2At));
     if (saved?.cvEdits?.readKey === readKey) setEdits(saved.cvEdits.edits);
     if (saved?.spoken?.readKey === readKey) setSpoken(saved.spoken.items);
-    setShowTranscript(Boolean(saved?.showTranscript));
   }, [readKey]);
 
   function saveSpoken(next: Spoken[]) {
@@ -194,9 +186,45 @@ function Room({
     const previous = Object.fromEntries(a.matches.map((m) => [m.requirementId, m.level]));
     local.save({
       docs: nextDocs,
+      // The CV as uploaded is never overwritten: it is set aside the first
+      // time edits are applied, and each re-check is recorded as a version.
+      ...(accepted.length
+        ? {
+            originalDocs: saved?.originalDocs ?? docs,
+            cvVersions: [
+              ...(saved?.cvVersions ?? []),
+              {
+                at: new Date().toISOString(),
+                edits: accepted.map((e) => ({ original: e.original, proposed: e.proposed })),
+              },
+            ],
+          }
+        : {}),
       // Accepted edits are now part of the CV itself; keeping them would
       // count them as pending again and re-apply nothing.
       cvEdits: { readKey, edits: edits.filter((e) => e.status !== "accepted") },
+      result: undefined,
+      rerun: true,
+      recheck: { target: read.target, previous, spoken: ticked },
+    });
+    window.location.assign("/");
+  }
+
+  // Back to the CV as uploaded, and re-check it like for like. Edits still
+  // under review are kept: they quote lines of the original too.
+  const [versions, setVersions] = useState(0);
+  useEffect(() => {
+    const saved = local.load();
+    setVersions(saved?.originalDocs ? (saved.cvVersions?.length ?? 0) : 0);
+  }, [readKey]);
+  function restoreOriginal() {
+    const saved = local.load();
+    if (!saved?.originalDocs) return;
+    const previous = Object.fromEntries(a.matches.map((m) => [m.requirementId, m.level]));
+    local.save({
+      docs: saved.originalDocs,
+      originalDocs: undefined,
+      cvVersions: undefined,
       result: undefined,
       rerun: true,
       recheck: { target: read.target, previous, spoken: ticked },
@@ -307,6 +335,8 @@ function Room({
             onAccept={(id) => decide(id, "accepted")}
             onReject={(id) => decide(id, "rejected")}
             onRerun={recheck}
+            versions={versions}
+            onRestore={restoreOriginal}
           />
         ) : (
         <div className="border border-[var(--color-rule)] bg-[var(--color-surface)]">
@@ -456,49 +486,14 @@ function Room({
           </p>
         )}
 
-        <label className="flex cursor-pointer items-center justify-between gap-3 border-t border-[var(--color-rule)] pt-4">
-          <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--color-faint)]">
-            Show transcript
-          </span>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={showTranscript}
-            onClick={() => {
-              const next = !showTranscript;
-              setShowTranscript(next);
-              local.save({ showTranscript: next });
-            }}
-            className={`relative h-5 w-9 rounded-full transition-colors ${
-              showTranscript ? "bg-[var(--color-carry)]" : "bg-[var(--color-rule)]"
-            }`}
-          >
-            <span
-              className={`absolute left-0 top-0.5 h-4 w-4 rounded-full bg-[var(--color-surface)] shadow transition-transform ${
-                showTranscript ? "translate-x-[18px]" : "translate-x-0.5"
-              }`}
-            />
-          </button>
-        </label>
+        <Link
+          href="/interview"
+          className="border-t border-[var(--color-rule)] pt-4 text-center font-mono text-[11px] uppercase tracking-wider underline"
+        >
+          Next: practise the interview
+        </Link>
 
-        {showTranscript && (
-        <div className="flex max-h-[50vh] flex-col gap-2 overflow-y-auto" aria-live="polite">
-          {captions.map((c, i) => (
-            <p
-              key={i}
-              className={`text-[13px] leading-relaxed ${
-                c.role === "user" ? "text-[var(--color-muted)]" : ""
-              }`}
-            >
-              <span className="mr-1.5 font-mono text-[10px] uppercase tracking-wider text-[var(--color-faint)]">
-                {c.role === "user" ? "you" : "coach"}
-              </span>
-              {c.text}
-            </p>
-          ))}
-          <div ref={captionsEnd} />
-        </div>
-        )}
+        <Transcript captions={captions} agentLabel="coach" />
       </aside>
     </div>
   );

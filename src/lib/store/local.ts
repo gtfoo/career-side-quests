@@ -83,6 +83,26 @@ export type StoredState = {
   };
   /** What a re-check carries to the start screen: the bar to reuse, the levels before, and the ticked statements. */
   recheck?: { target: unknown; previous: Record<string, number>; spoken: string[] };
+  /**
+   * The last mock interview: what it asked about and what was said, numbered
+   * into turns. Only ever in this browser; the next interview replaces it, and
+   * the debrief page deletes it on request. The coach's review reads it.
+   */
+  interview?: {
+    readKey: string;
+    askedIds: string[];
+    turns: import("@/lib/pipeline/debrief").Turn[];
+    endedAt: string;
+  };
+  /** The scored debrief, keyed to the interview it scored by its end time. */
+  debrief?: { endedAt: string; result: import("@/lib/pipeline/debrief").Debrief };
+  /**
+   * The CV as it was before the first re-check applied coach edits. Edits
+   * change `docs`; this never changes, so the original can always come back.
+   */
+  originalDocs?: StoredDoc[];
+  /** Each re-check that applied edits, newest last: when, and which lines changed. */
+  cvVersions?: Array<{ at: string; edits: Array<{ original: string; proposed: string }> }>;
 };
 
 /**
@@ -183,4 +203,9 @@ export function storedSize(): number {
   } catch {
     return 0;
   }
+}
+
+/** Which read something on this device belongs to — edits, notes, interviews. */
+export function readKeyOf(read: { capturedAt: string; target: { title: string } }): string {
+  return `${read.capturedAt}|${read.target.title}`;
 }

@@ -35,6 +35,8 @@ export const LIMITS = {
   ingest: { limit: 30, windowMs: 60 * 60 * 1000 },
   /** Each one is a live voice call billed by the minute. */
   voice: { limit: 12, windowMs: 60 * 60 * 1000 },
+  /** One model call per interview scored. */
+  debrief: { limit: 10, windowMs: 60 * 60 * 1000 },
 } as const satisfies Record<string, Limit>;
 
 export type RateResult = {

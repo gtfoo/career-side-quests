@@ -42,7 +42,9 @@ export type Stage =
   // accident.
   | "quick_jd"
   | "quick_match"
-  | "quick_auth";
+  | "quick_auth"
+  // The interview debrief (pipeline/debrief.ts): one pass over the transcript.
+  | "debrief";
 
 /**
  * Provider preference, most-preferred first. The first one with a key becomes
@@ -83,7 +85,7 @@ const FAST: Record<string, string> = {
 };
 
 /** Stages that trade depth for latency. */
-const FAST_STAGES = new Set<Stage>(["quick_jd", "quick_match", "quick_auth"]);
+const FAST_STAGES = new Set<Stage>(["quick_jd", "quick_match", "quick_auth", "debrief"]);
 
 /**
  * Defaults adapt to the keys present, so the app runs with one provider and
@@ -187,6 +189,7 @@ const STAGE_TIER: Record<Stage, "mechanical" | "judgement"> = {
   quick_jd: "mechanical",
   quick_match: "judgement",
   quick_auth: "mechanical",
+  debrief: "judgement",
 };
 
 /** Cheapest first. Used only for mechanical stages. */
@@ -210,6 +213,7 @@ const STAGE_SEES_USER_DATA: Record<Stage, boolean> = {
   quick_jd: false, // the posting only
   quick_match: true, // scores straight against the CV text
   quick_auth: true, // reads the CV for work-authorisation statements
+  debrief: true, // the user's own words from the interview
 };
 
 /**
@@ -278,6 +282,7 @@ const STAGE_EFFORT: Record<Stage, Effort> = {
   quick_jd: "low",
   quick_match: "low",
   quick_auth: "low",
+  debrief: "low",
 };
 
 /**
