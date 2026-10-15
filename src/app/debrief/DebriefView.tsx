@@ -10,7 +10,9 @@ import {
 import * as local from "@/lib/store/local";
 import { Track, type ReadResult } from "../ReadScreen";
 import { cleanCaption } from "@/lib/voice/captions";
-import { clock, type Debrief, type Turn, type ValidatedFinding } from "@/lib/pipeline/debrief";
+import { clock, delivery, LONG_ANSWER_SECONDS, type Debrief, type Delivery, type ValidatedFinding } from "@/lib/pipeline/debrief";
+import { CvPanel } from "../coach/CvPanel";
+import { KeepTray, useCvWork } from "../coach/useCvWork";
 import { Orb } from "../voice/Orb";
 import { VoiceConsent } from "../voice/VoiceConsent";
 import { Transcript, type Caption } from "../voice/Transcript";
@@ -109,6 +111,10 @@ function View({
   const [callErr, setCallErr] = useState<string | null>(null);
   const rows = useRef<Record<string, HTMLDivElement | null>>({});
   const { startSession, endSession } = useConversationControls();
+  // The review can put a better answer on the CV: same tools, same checks,
+  // same re-check as the walkthrough.
+  const [tab, setTab] = useState<"debrief" | "cv">("debrief");
+  const work = useCvWork(read, captions, () => setTab("cv"));
 
   async function score() {
     setErr(null);
@@ -149,11 +155,14 @@ function View({
 
   useConversationClientTool("focus_requirement", (p: { requirement_id?: string }) => {
     const id = String(p?.requirement_id ?? "").trim().toUpperCase();
-    if (debrief?.findings.some((f) => f.requirementId === id)) setFocused(id);
+    if (debrief?.findings.some((f) => f.requirementId === id)) {
+      setTab("debrief");
+      setFocused(id);
+    }
   });
   useEffect(() => {
-    if (focused) rows.current[focused]?.scrollIntoView({ behavior: "smooth", block: "center" });
-  }, [focused]);
+    if (focused && tab === "debrief") rows.current[focused]?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [focused, tab]);
 
   async function startReview() {
     if (!debrief) return;
@@ -243,7 +252,44 @@ function View({
           </p>
         )}
 
-        {debrief && (
+        {work.cv && (
+          <div role="tablist" className="flex gap-1">
+            {(
+              [
+                ["debrief", "Debrief"],
+                ["cv", `Your CV${work.edits.some((e) => e.status === "proposed") ? " · edit to review" : ""}`],
+              ] as Array<["debrief" | "cv", string]>
+            ).map(([k, label]) => (
+              <button
+                key={k}
+                role="tab"
+                aria-selected={tab === k}
+                type="button"
+                onClick={() => setTab(k)}
+                className={`border-b-2 px-3 py-1.5 font-mono text-[11px] uppercase tracking-wider ${
+                  tab === k
+                    ? "border-[var(--color-ink)] text-[var(--color-ink)]"
+                    : "border-transparent text-[var(--color-faint)] hover:text-[var(--color-ink)]"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {tab === "cv" && work.cv ? (
+          <CvPanel
+            cv={work.cv}
+            edits={work.edits}
+            focusId={work.focusEdit}
+            onAccept={(id) => work.decide(id, "accepted")}
+            onReject={(id) => work.decide(id, "rejected")}
+            onRerun={work.recheck}
+            versions={work.versions}
+            onRestore={work.restoreOriginal}
+          />
+        ) : debrief && (
           <>
             <p className="text-sm leading-relaxed text-[var(--color-muted)]">
               Only your own words count, quoted exactly with the time you said
@@ -263,6 +309,8 @@ function View({
                 />
               ))}
             </div>
+            {/* Older debriefs predate the counts; they come from the transcript alone. */}
+            <DeliveryPanel d={debrief.delivery ?? delivery(interview.turns)} />
           </>
         )}
 
@@ -316,6 +364,8 @@ function View({
             onEnd={() => endSession()}
           />
         )}
+        <KeepTray work={work} />
+
         {callErr && (
           <p className="border-l-2 border-[var(--color-block)] bg-[var(--color-block)]/8 p-3 text-sm">{callErr}</p>
         )}
@@ -372,7 +422,10 @@ function FindingRow({
           <span className={`mr-2 font-mono text-[10px] uppercase tracking-wider ${cmp.tone}`}>{cmp.word}</span>
           {cmp.note}
           {f.comparison !== "unsupported" && f.cvQuote && (
-            <span className="text-[var(--color-muted)]"> Your CV: &ldquo;{f.cvQuote}&rdquo;</span>
+            <span className="text-[var(--color-muted)]">
+              {" "}
+              {f.cvQuoteSaid ? "You told the coach (not on your CV yet)" : "Your CV"}: &ldquo;{f.cvQuote}&rdquo;
+            </span>
           )}
         </p>
       )}
@@ -389,6 +442,56 @@ function FindingRow({
           The interview didn&rsquo;t get to this. Have an example ready anyway.
         </p>
       )}
+    </div>
+  );
+}
+
+/** How it was said: counted in code, so "too many ums?" has an answer. */
+function DeliveryPanel({ d }: { d: Delivery }) {
+  if (!d.answers.length) return null;
+  const longest = [...d.answers].sort((x, y) => (y.seconds ?? 0) - (x.seconds ?? 0))[0]!;
+  return (
+    <div className="flex flex-col gap-3 border border-[var(--color-rule)] bg-[var(--color-surface)] p-4">
+      <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--color-faint)]">
+        How you said it · counted, not judged
+      </span>
+      <div className="grid grid-cols-3 gap-4">
+        <Stat value={`${d.fillersPer100}`} label="fillers per 100 words" note="um, uh — under 3 reads as practised" warn={d.fillersPer100 >= 3} />
+        <Stat value={`${d.restarts}`} label="restarts" note="a word cut off or said twice" warn={d.restarts >= 10} />
+        <Stat
+          value={longest.seconds !== null ? `${Math.floor(longest.seconds / 60)}:${String(Math.round(longest.seconds % 60)).padStart(2, "0")}` : "—"}
+          label="longest answer"
+          note={`at ${clock(longest.t)} · 60–90s is the usual target`}
+          warn={(longest.seconds ?? 0) > LONG_ANSWER_SECONDS}
+        />
+      </div>
+      <div className="flex flex-col gap-1">
+        {d.answers.map((a) => (
+          <div key={a.turnId} className="grid grid-cols-[48px_1fr_auto] items-center gap-3 font-mono text-[11px] text-[var(--color-muted)]">
+            <span>{clock(a.t)}</span>
+            <span className="h-1.5 bg-[var(--color-rule)]">
+              <span
+                className={`block h-full ${(a.seconds ?? 0) > LONG_ANSWER_SECONDS ? "bg-[var(--color-gap)]" : "bg-[var(--color-carry)]"}`}
+                style={{ width: `${Math.min(100, ((a.seconds ?? 0) / 240) * 100)}%` }}
+              />
+            </span>
+            <span>
+              {a.seconds !== null ? `${Math.round(a.seconds)}s · ` : ""}
+              {a.fillers} fillers · {a.restarts} restarts
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Stat({ value, label, note, warn }: { value: string; label: string; note: string; warn: boolean }) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <span className={`font-serif text-2xl font-semibold ${warn ? "text-[var(--color-gap)]" : ""}`}>{value}</span>
+      <span className="text-[12px]">{label}</span>
+      <span className="text-[11px] text-[var(--color-faint)]">{note}</span>
     </div>
   );
 }

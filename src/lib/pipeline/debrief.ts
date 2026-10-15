@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Level, type JobTarget, type RequirementMatch } from "@/lib/schema";
-import { isGrounded } from "./validate";
+import { FILLERS, isSpokenGrounded } from "./validate";
 
 /**
  * The interview debrief: what the user SAID, scored with the same discipline
@@ -31,13 +31,15 @@ export type Turn = {
   id: string;
   role: "user" | "agent";
   text: string;
-  /** Seconds into the call. */
+  /** Seconds into the call when the turn began (for the user: when the floor passed to them). */
   t: number;
+  /** Seconds into the call when the turn's text arrived. Absent on older transcripts. */
+  end?: number;
 };
 
 /** Number raw call messages into turns. Pure, so a transcript replays identically. */
 export function numberTurns(
-  messages: Array<{ role: "user" | "agent"; text: string; t: number }>,
+  messages: Array<{ role: "user" | "agent"; text: string; t: number; end?: number }>,
 ): Turn[] {
   let u = 0;
   let a = 0;
@@ -48,6 +50,7 @@ export function numberTurns(
       role: m.role,
       text: m.text.trim(),
       t: Math.max(0, Math.round(m.t)),
+      ...(Number.isFinite(m.end) ? { end: Math.max(0, Math.round(m.end!)) } : {}),
     }));
 }
 
@@ -84,10 +87,14 @@ export type ValidatedFinding = {
   comparison: Comparison;
   /** The best CV quote for this requirement, for "your CV shows X". */
   cvQuote: string | null;
+  /** True when that quote is something said in a coach call, not CV text. */
+  cvQuoteSaid?: boolean;
 };
 
 export type Debrief = {
   findings: ValidatedFinding[];
+  /** How it was said, counted in code. Absent on debriefs scored before it existed. */
+  delivery?: Delivery;
   /** Requirement ids, most worth practising first. */
   practise: string[];
   flags: string[];
@@ -141,13 +148,18 @@ export function validateDebrief(args: {
       const req = reqById.get(id)!;
       const cv = cvById.get(id);
       const cvLevel = cv?.level ?? 0;
-      const cvQuote = cv?.supporting[0]?.quote ?? null;
+      // Prefer the CV's own words; a ticked coach-call statement also counts
+      // toward the level, but must never be shown as "your CV says".
+      const written = cv?.supporting.find((x) => x.atomId !== "CALL");
+      const said = cv?.supporting.find((x) => x.atomId === "CALL");
+      const cvQuote = (written ?? said)?.quote ?? null;
+      const cvQuoteSaid = !written && Boolean(said);
       const f = firstById.get(id);
       if (!f) {
         return {
           requirementId: id, requirement: req.text, covered: false, spokenLevel: 0, cvLevel,
           turnId: null, quote: null, t: null,
-          missing: "The interview did not get to this.", comparison: null, cvQuote,
+          missing: "The interview did not get to this.", comparison: null, cvQuote, cvQuoteSaid,
         };
       }
 
@@ -156,16 +168,16 @@ export function validateDebrief(args: {
       let turnId = f.turnId?.trim().toUpperCase() || null;
 
       if (quote) {
-        if (!isGrounded(quote, userText)) {
+        if (!isSpokenGrounded(quote, userText)) {
           flags.push(`${id}: quote is not in anything the candidate said (it may be the interviewer's words), removed — "${quote.slice(0, 100)}"`);
           quote = null;
           turnId = null;
         } else {
           const cited = turnId ? byTurn.get(turnId) : undefined;
-          if (!cited || cited.turn.role !== "user" || !isGrounded(quote, cited.turn.text)) {
+          if (!cited || cited.turn.role !== "user" || !isSpokenGrounded(quote, cited.turn.text)) {
             // The words are real but the citation is wrong: find the turn
             // they actually came from, so the timestamp shown is true.
-            const real = userTurns.find((t) => isGrounded(quote!, t.text));
+            const real = userTurns.find((t) => isSpokenGrounded(quote!, t.text));
             turnId = real?.id ?? null;
           }
         }
@@ -199,6 +211,7 @@ export function validateDebrief(args: {
         missing: f.missing,
         comparison: compare(cvLevel, level, true),
         cvQuote,
+        cvQuoteSaid,
       };
     });
 
@@ -229,4 +242,82 @@ export function practiseOrder(findings: ValidatedFinding[], target: JobTarget): 
 export function clock(t: number | null): string {
   if (t === null) return "";
   return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
+}
+
+// ------------------------------------------------------------------ delivery
+
+/**
+ * How the answers were delivered, counted rather than judged: fillers,
+ * restarts and length per answer. A coach asked "do I say um too much?"
+ * should answer from a count, not an impression.
+ *
+ * A turn's duration runs from when the floor passed to the user to when their
+ * words arrived, so it includes thinking time — it is "how long the answer
+ * took", which is what an interviewer experiences.
+ */
+export type AnswerDelivery = {
+  turnId: string;
+  t: number;
+  words: number;
+  /** Seconds, or null on a transcript without end times. */
+  seconds: number | null;
+  fillers: number;
+  restarts: number;
+};
+
+export type Delivery = {
+  answers: AnswerDelivery[];
+  /** Fillers per 100 words, across every substantive answer. */
+  fillersPer100: number;
+  restarts: number;
+  /** Substantive answers longer than LONG_ANSWER_SECONDS. */
+  long: string[];
+};
+
+/** Past this, most interviewers have stopped taking notes. */
+export const LONG_ANSWER_SECONDS = 120;
+/** Replies shorter than this ("Yes.", "Sorry, can you repeat that?") are not answers. */
+const SUBSTANTIVE_WORDS = 25;
+
+const FILLER_WORD = new RegExp(`^(?:${FILLERS.join("|")})$`);
+
+export function answerDelivery(turn: Turn): AnswerDelivery {
+  const tokens = turn.text.toLowerCase().split(/\s+/).filter(Boolean);
+  let fillers = 0;
+  let restarts = 0;
+  let prev = "";
+  for (const raw of tokens) {
+    const bare = raw.replace(/[^\p{L}\p{N}'-]/gu, "");
+    if (!bare) continue;
+    if (FILLER_WORD.test(bare)) {
+      fillers++;
+      continue;
+    }
+    // "c-" (a word cut off) or "the, the" (a word said again): a restart.
+    if (/^\p{L}{1,4}-$/u.test(bare) || bare === prev) restarts++;
+    prev = bare;
+  }
+  return {
+    turnId: turn.id,
+    t: turn.t,
+    words: tokens.length,
+    seconds: turn.end !== undefined ? Math.max(0, turn.end - turn.t) : null,
+    fillers,
+    restarts,
+  };
+}
+
+export function delivery(turns: Turn[]): Delivery {
+  const answers = turns
+    .filter((t) => t.role === "user")
+    .map(answerDelivery)
+    .filter((a) => a.words >= SUBSTANTIVE_WORDS);
+  const words = answers.reduce((n, a) => n + a.words, 0);
+  const fillers = answers.reduce((n, a) => n + a.fillers, 0);
+  return {
+    answers,
+    fillersPer100: words ? Math.round((fillers / words) * 1000) / 10 : 0,
+    restarts: answers.reduce((n, a) => n + a.restarts, 0),
+    long: answers.filter((a) => (a.seconds ?? 0) > LONG_ANSWER_SECONDS).map((a) => a.turnId),
+  };
 }

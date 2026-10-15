@@ -1,6 +1,6 @@
 import { decisiveRequirements } from "@/lib/pipeline/aggregate";
 import type { Assessment, Gap, JobTarget, Requirement } from "@/lib/schema";
-import { clock, type Debrief, type Turn } from "@/lib/pipeline/debrief";
+import { clock, delivery, type Debrief, type Turn } from "@/lib/pipeline/debrief";
 import { cvOnly } from "./cvEdit";
 
 /**
@@ -194,7 +194,7 @@ export function debriefBrief(
       f.covered
         ? `  in the interview: level ${f.spokenLevel} of 3${f.quote ? `, at ${clock(f.t)} they said ${fence(f.quote)}` : ", no answer that showed it"}`
         : "  in the interview: not reached",
-      `  on the CV: level ${f.cvLevel} of 3${f.cvQuote ? ` — ${fence(f.cvQuote)}` : ""}`,
+      `  on the CV: level ${f.cvLevel} of 3${f.cvQuote ? ` — ${f.cvQuoteSaid ? "from something they said in a coach call, NOT on the CV yet: " : ""}${fence(f.cvQuote)}` : ""}`,
       f.comparison ? `  comparison: ${COMPARISON[f.comparison]}` : null,
       f.covered ? `  a stronger answer would include: ${fence(f.missing, 240)}` : null,
     ]
@@ -209,6 +209,20 @@ export function debriefBrief(
   let transcript = lines.join("\n");
   if (transcript.length > TRANSCRIPT_MAX) transcript = `${transcript.slice(0, TRANSCRIPT_MAX)}\n[…truncated]`;
 
+  // Delivery is counted in code, so the coach can answer "too many ums?"
+  // with numbers instead of an impression.
+  const d = debrief.delivery ?? delivery(turns);
+  const deliveryLines = d.answers.length
+    ? [
+        "",
+        `DELIVERY (counted, not judged): ${d.fillersPer100} fillers (um, uh…) per 100 words; ${d.restarts} restarts (a word cut off or repeated). Under 3 per 100 is typical of a practised answer.`,
+        ...d.answers.map(
+          (x) =>
+            `- answer at ${clock(x.t)}: ${x.seconds !== null ? `${Math.round(x.seconds)}s, ` : ""}${x.words} words, ${x.fillers} fillers, ${x.restarts} restarts${d.long.includes(x.turnId) ? " — LONG (over 2 minutes)" : ""}`,
+        ),
+      ]
+    : [];
+
   const undersold = debrief.findings.some((f) => f.comparison === "undersold");
   return {
     ...base,
@@ -216,7 +230,7 @@ export function debriefBrief(
     opening: undersold
       ? "Hi, I've been through your interview with the hiring manager. There's one place you undersold yourself, and that's the easiest thing to fix. Want to start there?"
       : "Hi, I've been through your interview with the hiring manager. A few things went well and a couple are worth practising. Want to go through them?",
-    debrief: findings.length ? findings.join("\n") : "(no findings)",
+    debrief: [...(findings.length ? findings : ["(no findings)"]), ...deliveryLines].join("\n"),
     transcript,
   };
 }

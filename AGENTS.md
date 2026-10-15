@@ -29,8 +29,21 @@ still applies unless a section here says otherwise. Decisions made for the fork:
   agreeing reply caps at 1; undersold/unsupported is arithmetic against the CV
   levels. `debrief.ts` must stay pure — the pages import it; the model call is
   in `debriefScore.ts`.
-- **The coach is one agent with two modes** (`{{mode}}`: walkthrough,
-  debrief). ElevenLabs fills every `{{name}}` in a prompt, so every brief sends
+- **Spoken quotes are matched with `isSpokenGrounded`, not `isGrounded`.** The
+  recogniser glues words at segment boundaries ("aclient-facing") and keeps
+  every "um"; a model quoting the same words cleanly would otherwise fail and
+  drop the level to 0. It ignores spacing, fillers, cut-off and repeated words
+  only — dropped or changed words still fail. Use it for anything checked
+  against a call transcript (debrief, `note_evidence`); CV text keeps
+  `isGrounded`.
+- **Delivery is counted in code** (`delivery()` in `debrief.ts`): fillers,
+  restarts, answer length from when the floor passed to the user. The coach
+  answers "too many ums?" from those counts.
+- **The coach's review can edit the CV.** `useCvWork` holds the edit/note/
+  re-check logic for both the walkthrough and the review; a good retry becomes
+  a CV line in the same call.
+- **The coach is one agent with three modes** (`{{mode}}`: walkthrough,
+  followup after a re-check, debrief). ElevenLabs fills every `{{name}}` in a prompt, so every brief sends
   every variable the prompt names — `npm test` checks this for both agents.
 - **The uploaded CV is never overwritten.** A re-check with accepted edits
   sets `originalDocs` aside once and records a version; "Restore original"

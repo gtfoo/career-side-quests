@@ -37,15 +37,17 @@ read ──► coach walkthrough ──► re-check ──► mock interview ─
 5. **Debrief.** What you said is scored against what your CV shows, with your
    own words quoted and timestamped. The top three things to practise are
    ranked first.
-6. **Coach review.** The same coach gets the debrief and the transcript, goes
-   through the weak answers, and has you try each one again out loud.
+6. **Coach review.** The same coach gets the debrief, the delivery counts and
+   the transcript. It goes through the weak answers, has you try each one
+   again out loud, judges the retry against the requirement, and turns a good
+   answer into a CV line in the same call.
 
 ## Agents
 
 | Agent | Model | Voice | Tools |
 |---|---|---|---|
 | Coach (`agents/coach.json`) | Claude Sonnet, low reasoning effort | Chris, 1.1× | `focus_requirement`, `propose_cv_edit`, `note_evidence`, `end_call` |
-| Hiring manager (`agents/hiring-manager.json`) | Claude Sonnet, low reasoning effort | Daniel, 1.05× | `end_call` |
+| Hiring manager "Daniel" (`agents/hiring-manager.json`) | Claude Sonnet, low reasoning effort | Daniel, 1.05× | `end_call` |
 
 The agents are code. `npm run push-agents -- --confirm` creates or updates
 them and records their ids in `agents/ids.json`.
@@ -90,6 +92,14 @@ what reaches the screen**:
   - A short reply that agrees with the interviewer ("Yes, that's right") is
     capped at level 1. Agreeing is not demonstrating.
   - A level above 0 needs a surviving quote.
+- **Spoken quotes get a spoken check.** The speech recogniser glues words
+  together ("aclient-facing") and keeps every "um", and a model quoting those
+  words cleanly would fail an exact match. Quotes from a call are matched
+  ignoring spacing, filler words, cut-off and repeated words — but a word
+  left out or changed still fails.
+- **Delivery is counted, not judged.** Fillers per 100 words, restarts, and
+  how long each answer took from when the floor passed to the candidate. The
+  coach answers "do I say um too much?" from the numbers.
 - **"Undersold" and "unsupported" are arithmetic, not opinion.**
   - *Undersold*: the CV shows level 2 or more, but the spoken answer reached
     1 or less.

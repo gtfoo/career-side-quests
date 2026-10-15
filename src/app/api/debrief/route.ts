@@ -53,6 +53,7 @@ export async function POST(request: Request) {
       role: t?.role === "user" ? ("user" as const) : ("agent" as const),
       text: typeof t?.text === "string" ? t.text.slice(0, MAX_TURN_CHARS) : "",
       t: Number.isFinite(t?.t) ? t.t : 0,
+      end: Number.isFinite(t?.end) ? t.end : undefined,
     })),
   );
   if (!askedIds.length || !turns.some((t) => t.role === "user")) {

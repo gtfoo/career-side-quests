@@ -21,6 +21,10 @@ date.
       different from what the model quotes. If `flags` is mostly "not in
       anything the candidate said" on real calls, the grounder needs a looser
       match for transcripts, not the model a stricter prompt.
+      **First call, 2026-10-15:** the recogniser glued words nine times in one
+      interview ("aclient-facing"), and the model quoted whole turns verbatim.
+      `isSpokenGrounded` now tolerates the gluing and fillers, and the prompt
+      asks for quotes of at most ~40 words. Read the flags on the next real call.
       `from: this agent · interview + debrief build`
 
 - [ ] **Build the eval set `AGENTS.md` has been claiming for weeks.** That file

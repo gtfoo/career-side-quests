@@ -57,7 +57,8 @@ import {
 } from "../src/lib/pipeline/quick";
 import { finishAssessment } from "../src/lib/pipeline/assess";
 import { readEvents } from "../src/lib/readStream";
-import { CONFIRMATION_WORDS, compare, numberTurns, practiseOrder, validateDebrief } from "../src/lib/pipeline/debrief";
+import { CONFIRMATION_WORDS, answerDelivery, compare, delivery, numberTurns, practiseOrder, validateDebrief } from "../src/lib/pipeline/debrief";
+import { isSpokenGrounded } from "../src/lib/pipeline/validate";
 import { coachBrief, debriefBrief, decisiveGaps, fence, interviewPlan } from "../src/lib/voice/brief";
 import { agentLlmSafe, voiceStatus } from "../src/lib/voice/gate";
 import { cleanCaption } from "../src/lib/voice/captions";
@@ -1424,7 +1425,10 @@ function voiceTests() {
     }
 
     const tool = JSON.parse(readFileSync(join("agents", "tools", "focus_requirement.json"), "utf8"));
-    const room = readFileSync(join("src", "app", "coach", "CoachRoom.tsx"), "utf8");
+    // The tools are registered across the coach room and the shared CV-work hook.
+    const room = ["CoachRoom.tsx", "useCvWork.tsx"]
+      .map((f) => readFileSync(join("src", "app", "coach", f), "utf8"))
+      .join("\n");
     ok(
       "the client registers the tool under exactly the configured name",
       room.includes(`useConversationClientTool("${tool.name}"`),
@@ -1571,6 +1575,57 @@ function debriefTests() {
   });
   ok(`a reply under ${CONFIRMATION_WORDS} words agreeing with the interviewer caps at 1`, agree.findings[0]!.spokenLevel === 0 || agree.findings[0]!.spokenLevel === 1);
 
+  section("a spoken quote is matched through the noise of speech, never past it");
+  const said = "So, uh, I guess in the past few years, I've been doing, um, I'll say the end-to-end client-facing technical role. Socurrently, um, I'm working as a sales engineer at Visa. Sorry, c- c- c- c- can, can we try this again? the, the, the, the sales team.";
+  ok("words the recogniser glued together still match", isSpokenGrounded("So currently I'm working as a sales engineer at Visa", said));
+  ok("a quote without the ums matches", isSpokenGrounded("I've been doing, I'll say the end-to-end client-facing technical role", said));
+  ok("stammers and cut-off words are not part of the match", isSpokenGrounded("can we try this again", said) && isSpokenGrounded("the sales team", said));
+  ok("but leaving real words out fails", !isSpokenGrounded("I've been doing the end-to-end client-facing technical role", said));
+  ok("and one changed word fails", !isSpokenGrounded("I'm working as a product engineer at Visa", said));
+  ok("and words out of order fail", !isSpokenGrounded("at Visa I'm working as a sales engineer", said));
+  ok("a quote too short to mean anything fails", !isSpokenGrounded("at Visa", said));
+  const glued = numberTurns([
+    { role: "agent", text: "Tell me about your role.", t: 0 },
+    { role: "user", text: "Um, so I moved on to more of aclient-facing role, uh, as a pre-sales consultant.", t: 5, end: 20 },
+  ]);
+  const gv = validateDebrief({
+    target: t, cvMatches: [], turns: glued, askedIds: ["R2"],
+    raw: [{ requirementId: "R2", level: 2, turnId: "U1", quote: "I moved on to more of a client-facing role, as a pre-sales consultant", missing: "" }],
+  });
+  check("so the debrief keeps a real quote the recogniser mangled", gv.findings[0]!.spokenLevel, 2);
+  check("and an answer is timed from when it began", gv.findings[0]!.t, 5);
+
+  section("a coach-call statement is never shown as being on the CV");
+  const callOnly = validateDebrief({
+    target: t, turns, askedIds: ["R2"],
+    cvMatches: [{ ...match("R2", 2), supporting: [{ atomId: "CALL", quote: "I help clients integrate in Python" }] }],
+    raw: [],
+  });
+  check("its quote is still shown", callOnly.findings[0]!.cvQuote, "I help clients integrate in Python");
+  check("but marked as said, not written", callOnly.findings[0]!.cvQuoteSaid, true);
+  const both = validateDebrief({
+    target: t, turns, askedIds: ["R2"],
+    cvMatches: [{ ...match("R2", 3), supporting: [{ atomId: "CALL", quote: "said it" }, { atomId: "CV", quote: "Built Python integrations" }] }],
+    raw: [],
+  });
+  check("the CV's own words win when there are both", both.findings[0]!.cvQuote, "Built Python integrations");
+
+  section("delivery is counted, not judged");
+  const one = answerDelivery({ id: "U1", role: "user", text: "Um, so, uh, the, the, the sales team, c- c- can we, um, go?", t: 10, end: 40 });
+  check("fillers are counted", one.fillers, 3);
+  check("restarts are cut-off and repeated words", one.restarts, 4);
+  check("an answer lasts from start to end", one.seconds, 30);
+  const long = "word ".repeat(200);
+  const dv = delivery(numberTurns([
+    { role: "user", text: "Yes.", t: 0, end: 1 },
+    { role: "user", text: `um ${long}`, t: 10, end: 200 },
+    { role: "user", text: `${"word ".repeat(40)}`, t: 210, end: 260 },
+  ]));
+  check("one-line replies are not answers", dv.answers.length, 2);
+  check("fillers per 100 words, across answers", dv.fillersPer100, 0.4);
+  check("answers over two minutes are flagged", dv.long, ["U2"]);
+  ok("an old transcript without end times still counts, untimed", answerDelivery({ id: "U1", role: "user", text: "um hello there", t: 3 }).seconds === null);
+
   section("the CV comparison is arithmetic");
   check("strong on the CV, weak out loud: undersold", compare(3, 1, true), "undersold");
   check("strong out loud, absent from the CV: unsupported", compare(1, 3, true), "unsupported");
@@ -1591,6 +1646,7 @@ function debriefTests() {
   ok("the transcript is labelled by speaker", /\[0:14\] CANDIDATE: Yes, that's right\./.test(db.transcript));
   ok("and cannot close its own fence", !/<\/transcript>/.test(db.transcript));
   ok("the opening leads with the undersold point", /undersold/.test(db.opening));
+  ok("the coach is given the delivery counts", /DELIVERY \(counted, not judged\)/.test(db.debrief) || !delivery(hostile).answers.length);
 
   // ElevenLabs fills every {{name}} in an agent's prompt from the call's
   // variables, so a name the brief does not send breaks the call.

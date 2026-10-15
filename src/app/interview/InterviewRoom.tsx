@@ -21,13 +21,17 @@ import { Transcript, type Caption } from "../voice/Transcript";
  * it — the server sees it once, to score, and keeps nothing.
  */
 
-type Line = { role: "user" | "agent"; text: string; t: number };
+type Line = { role: "user" | "agent"; text: string; t: number; end: number };
 
 export function InterviewRoom({ signedIn }: { signedIn: boolean }) {
   const [read, setRead] = useState<ReadResult | null | undefined>(undefined);
   const [captions, setCaptions] = useState<Caption[]>([]);
   const lines = useRef<Line[]>([]);
   const startedAt = useRef<number | null>(null);
+  // When the floor last passed to the user. Their words arrive only once
+  // they finish, so this is the honest start of their answer — "eleven
+  // minutes in", not "thirteen", for an answer that took two.
+  const floorAt = useRef<number | null>(null);
   const askedIds = useRef<string[] | null>(null);
   const [ended, setEnded] = useState<string | null>(null);
 
@@ -68,12 +72,18 @@ export function InterviewRoom({ signedIn }: { signedIn: boolean }) {
       onConnect={() => {
         startedAt.current = Date.now();
       }}
+      onModeChange={({ mode }) => {
+        if (mode === "listening") floorAt.current = Date.now();
+      }}
       onMessage={(m) => {
         const text = cleanCaption(m.message);
         if (!text) return;
         const role = m.role === "user" ? "user" : "agent";
-        const t = startedAt.current ? (Date.now() - startedAt.current) / 1000 : 0;
-        lines.current.push({ role, text, t });
+        const now = Date.now();
+        const at = (ms: number) => (startedAt.current ? (ms - startedAt.current) / 1000 : 0);
+        const began = role === "user" && floorAt.current ? floorAt.current : now;
+        lines.current.push({ role, text, t: at(began), end: at(now) });
+        if (role === "user") floorAt.current = now;
         setCaptions((c) => [...c, { role, text }]);
       }}
       onDisconnect={() => finish()}

@@ -63,6 +63,7 @@ export async function POST(request: Request) {
           role: t?.role === "user" ? ("user" as const) : ("agent" as const),
           text: typeof t?.text === "string" ? t.text.slice(0, 2000) : "",
           t: Number.isFinite(t?.t) ? t.t : 0,
+      end: Number.isFinite(t?.end) ? t.end : undefined,
         })),
       );
       const { token } = await conversationToken(agentId("coach")!);
