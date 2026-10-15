@@ -14,6 +14,15 @@ date.
 
 ## Open
 
+- [ ] **Run the first real mock interview and debrief, and read the flags.**
+      Shipped 2026-10-15 without a live call: the debrief's validator is tested
+      on fixtures, but nobody has yet checked how often a real transcript's
+      quotes fail grounding because the speech recogniser heard something
+      different from what the model quotes. If `flags` is mostly "not in
+      anything the candidate said" on real calls, the grounder needs a looser
+      match for transcripts, not the model a stricter prompt.
+      `from: this agent · interview + debrief build`
+
 - [ ] **Build the eval set `AGENTS.md` has been claiming for weeks.** That file
       said twice that model disputes are settled with "the eval set in
       `evals/`", and no such directory exists — so there is currently no way to

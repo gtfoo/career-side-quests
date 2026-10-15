@@ -8,7 +8,12 @@ requirement by requirement, cites the exact line behind every score, and routes
 each gap to the cheapest thing that actually closes it. It works at any
 distance, from a sideways move to a career change.
 
-**Live:** https://career-side-quests.gtfoo.com
+**This fork** adds a voice coach, a mock interview with an AI hiring manager,
+and a debrief that scores what you *said* with the same quote checks used to
+score what you wrote. See **[VOICE.md](VOICE.md)**.
+
+**Live:** https://eleven-labs-interview.gtfoo.com (the parent app:
+https://career-side-quests.gtfoo.com)
 
 ## Why the output can be trusted
 
@@ -94,7 +99,11 @@ src/lib/pipeline/
   validate.ts              verbatim-quote checks, regenerate on failure
   aggregate.ts             scoring, verdict, distance — all deterministic
   assess.ts                the orchestrator
-src/app/                   input screen, read screen, API routes
+  quick.ts                 the quick read: one streamed scoring pass
+  debrief.ts               interview scoring rules (pure); debriefScore.ts calls the model
+src/lib/voice/             what each agent is told, CV edits, the privacy gate
+agents/                    ElevenLabs agent configs, pushed by scripts/push-agents.ts
+src/app/                   input, read, /coach, /interview, /debrief, API routes
 ```
 
 See `AGENTS.md` before changing anything — it records the constraints that are

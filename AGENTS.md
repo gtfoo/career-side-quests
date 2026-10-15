@@ -16,8 +16,25 @@ still applies unless a section here says otherwise. Decisions made for the fork:
 - **Nothing personal is stored on the server.** The read already lives in the
   browser (`src/lib/store/local.ts`); voice features follow that. The one
   exception the owner approved: statements the user *explicitly ticks* after a
-  call, kept as short quotes and deleted with the read. Call transcripts are
-  deleted once the debrief is scored. The CV and job text are never stored.
+  call, kept as short quotes and deleted with the read. The CV and job text are
+  never stored. The last interview's transcript and debrief live in the
+  browser too (the coach's review needs the transcript); the next interview
+  replaces them, and the debrief page deletes them on request.
+- **One interviewer: a hiring manager who also covers the recruiter screen**
+  (owner, 2026-10-15). The recruiter agent was removed from `agents/`; its
+  ElevenLabs agent still exists, unused. The plan is fixed before the call by
+  `interviewPlan()`, so the debrief scores exactly what was asked.
+- **The debrief is scored in code after one model call** (`debrief.ts`): a
+  quote must be the candidate's own turn, never the interviewer's; a short
+  agreeing reply caps at 1; undersold/unsupported is arithmetic against the CV
+  levels. `debrief.ts` must stay pure — the pages import it; the model call is
+  in `debriefScore.ts`.
+- **The coach is one agent with two modes** (`{{mode}}`: walkthrough,
+  debrief). ElevenLabs fills every `{{name}}` in a prompt, so every brief sends
+  every variable the prompt names — `npm test` checks this for both agents.
+- **The uploaded CV is never overwritten.** A re-check with accepted edits
+  sets `originalDocs` aside once and records a version; "Restore original"
+  puts it back.
 - **Quick read is the default** (see "Model choice is empirical").
 - **CV edits may keep numbers that are already in the original line.** New
   numbers must still be `{{placeholders}}` — the rule is "never invent", and a
