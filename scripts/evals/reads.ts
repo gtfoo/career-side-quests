@@ -30,9 +30,10 @@ import { finishAssessment } from "../../src/lib/pipeline/assess";
 import { decisiveRequirements } from "../../src/lib/pipeline/aggregate";
 import type { RequirementMatch } from "../../src/lib/schema";
 import { agreement, describe, overlap, pct, type LevelPair } from "../../src/lib/evals/metrics";
-import { arg, hasKey, loadKept, writeReport } from "./load";
+import { arg, hasKey, useEvalAnthropicKey, loadKept, writeReport } from "./load";
 
 requireExplicitApproval();
+useEvalAnthropicKey();
 
 const OTHER: Record<string, string> = { anthropic: "openai:gpt-5", openai: "anthropic:claude-opus-4-8" };
 
@@ -43,7 +44,10 @@ async function main() {
   const limit = Number(arg("limit", "5"));
   for (const spec of [reference, ...(quick ? [quick] : [])]) {
     if (!hasKey(spec)) {
-      console.error(`No key for ${spec} here. Set that provider's key, or pass a different --reference.`);
+      console.error(
+        `No key for ${spec} here. Set that provider's key — in a Claude Code cloud session, as ` +
+          `EVAL_ANTHROPIC_API_KEY (ANTHROPIC_API_KEY is reserved there) — or pass a different --reference.`,
+      );
       process.exit(2);
     }
   }

@@ -43,7 +43,12 @@ itself.
 
 ## Running them
 
-- **Keys:** eval 1 needs both `OPENAI_API_KEY` and `ANTHROPIC_API_KEY`. The
+- **Keys:** eval 1 needs both `OPENAI_API_KEY` and an Anthropic key. In a
+  Claude Code cloud session, set the Anthropic key as `EVAL_ANTHROPIC_API_KEY`:
+  `ANTHROPIC_API_KEY` is reserved there and never reaches the shell, and the
+  session's `ANTHROPIC_BASE_URL` would misroute the calls. The eval scripts
+  use the key under that name and drop the base URL, for their own process
+  only. Elsewhere, a plain `ANTHROPIC_API_KEY` works. The
   agent tests need `ELEVENLABS_API_KEY`, and behind a proxy
   `NODE_USE_ENV_PROXY=1`.
 - **Spend:** any model spend needs `LLM_SPEND=allow` plus a typed

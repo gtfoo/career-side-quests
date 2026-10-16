@@ -79,6 +79,25 @@ export function writeReport(name: string, body: string): string {
   return file;
 }
 
+/**
+ * Use EVAL_ANTHROPIC_API_KEY for this process, if set.
+ *
+ * In a Claude Code cloud session, ANTHROPIC_API_KEY is reserved — the
+ * environment settings warn it "won't be used", and it never reaches the
+ * shell — and ANTHROPIC_BASE_URL points at the session's own routing, which
+ * the AI SDK would otherwise honour. So the evals read their key under a
+ * different name and drop the base URL, for this process only: the eval's
+ * calls go to Anthropic's API directly, and nothing about the session
+ * changes. Elsewhere (a laptop, the droplet) a plain ANTHROPIC_API_KEY works
+ * as usual and this does nothing.
+ */
+export function useEvalAnthropicKey(): void {
+  const k = process.env.EVAL_ANTHROPIC_API_KEY;
+  if (!k) return;
+  process.env.ANTHROPIC_API_KEY = k;
+  delete process.env.ANTHROPIC_BASE_URL;
+}
+
 /** Is there a key for this "provider:model" spec? */
 export function hasKey(spec: string): boolean {
   const p = spec.slice(0, spec.indexOf(":"));

@@ -20,9 +20,10 @@ import { requireExplicitApproval } from "../../src/lib/spend";
 import { scoreInterview } from "../../src/lib/pipeline/debriefScore";
 import type { Debrief } from "../../src/lib/pipeline/debrief";
 import { agreement, describe, humanDebrief, overlap, pct, type HumanLabels, type LevelPair } from "../../src/lib/evals/metrics";
-import { arg, hasKey, loadKept, readFor, writeReport } from "./load";
+import { arg, hasKey, useEvalAnthropicKey, loadKept, readFor, writeReport } from "./load";
 
 requireExplicitApproval();
+useEvalAnthropicKey();
 
 const DEFAULT_MODELS = "openai:gpt-5.4-mini,anthropic:claude-haiku-5-5";
 
