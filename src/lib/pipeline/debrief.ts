@@ -38,11 +38,23 @@ export type Turn = {
   /** Agent turns: reply latency, as measured by useCallLog. Display only. */
   afterText?: number;
   afterVoice?: number;
+  /** User turns: seconds before their voice started, and mid-answer silences (mic level, approximate). */
+  thinkSecs?: number;
+  pauses?: number[];
 };
 
 /** Number raw call messages into turns. Pure, so a transcript replays identically. */
 export function numberTurns(
-  messages: Array<{ role: "user" | "agent"; text: string; t: number; end?: number; afterText?: number; afterVoice?: number }>,
+  messages: Array<{
+    role: "user" | "agent";
+    text: string;
+    t: number;
+    end?: number;
+    afterText?: number;
+    afterVoice?: number;
+    thinkSecs?: number;
+    pauses?: number[];
+  }>,
 ): Turn[] {
   let u = 0;
   let a = 0;
@@ -56,6 +68,8 @@ export function numberTurns(
       ...(Number.isFinite(m.end) ? { end: Math.max(0, Math.round(m.end!)) } : {}),
       ...(Number.isFinite(m.afterText) ? { afterText: Math.round(m.afterText! * 10) / 10 } : {}),
       ...(Number.isFinite(m.afterVoice) ? { afterVoice: Math.round(m.afterVoice! * 10) / 10 } : {}),
+      ...(Number.isFinite(m.thinkSecs) ? { thinkSecs: Math.round(m.thinkSecs! * 10) / 10 } : {}),
+      ...(Array.isArray(m.pauses) ? { pauses: m.pauses.filter((x) => Number.isFinite(x)).slice(0, 50) } : {}),
     }));
 }
 
@@ -267,24 +281,44 @@ export type AnswerDelivery = {
   /** Seconds, or null on a transcript without end times. */
   seconds: number | null;
   fillers: number;
+  /** Filler phrases ("you know", "I mean", "basically"…), counted apart from um/uh. */
+  phrases: number;
   restarts: number;
+  /** Seconds before the voice started, or null when not measured (mic level, approximate). */
+  thinkSecs: number | null;
+  /** Mid-answer silences of LONG_PAUSE_SECS or more. */
+  longPauses: number;
+  longestPause: number | null;
 };
 
 export type Delivery = {
   answers: AnswerDelivery[];
   /** Fillers per 100 words, across every substantive answer. */
   fillersPer100: number;
+  /** Filler phrases per 100 words. */
+  phrasesPer100: number;
   restarts: number;
   /** Substantive answers longer than LONG_ANSWER_SECONDS. */
   long: string[];
+  /** Median seconds before starting to answer, or null when not measured. */
+  medianThink: number | null;
+  /** Mid-answer silences of LONG_PAUSE_SECS or more, across all answers. */
+  longPauses: number;
 };
 
 /** Past this, most interviewers have stopped taking notes. */
 export const LONG_ANSWER_SECONDS = 120;
+/** A mid-answer silence this long is noticeable to the listener. */
+export const LONG_PAUSE_SECS = 3;
 /** Replies shorter than this ("Yes.", "Sorry, can you repeat that?") are not answers. */
 const SUBSTANTIVE_WORDS = 25;
 
 const FILLER_WORD = new RegExp(`^(?:${FILLERS.join("|")})$`);
+/**
+ * Verbal tics that pad an answer. "Like" is left out on purpose: it is far too
+ * often a real word ("a product like Stripe") to count without understanding.
+ */
+const FILLER_PHRASES = /\b(?:you know|i mean|sort of|kind of|basically|i guess|i'?ll say|i would say|so yeah|yeah so)\b/gi;
 
 export function answerDelivery(turn: Turn): AnswerDelivery {
   const tokens = turn.text.toLowerCase().split(/\s+/).filter(Boolean);
@@ -302,13 +336,18 @@ export function answerDelivery(turn: Turn): AnswerDelivery {
     if (/^\p{L}{1,4}-$/u.test(bare) || bare === prev) restarts++;
     prev = bare;
   }
+  const long = (turn.pauses ?? []).filter((p) => p >= LONG_PAUSE_SECS);
   return {
     turnId: turn.id,
     t: turn.t,
     words: tokens.length,
     seconds: turn.end !== undefined ? Math.max(0, turn.end - turn.t) : null,
     fillers,
+    phrases: (turn.text.match(FILLER_PHRASES) ?? []).length,
     restarts,
+    thinkSecs: turn.thinkSecs ?? null,
+    longPauses: long.length,
+    longestPause: turn.pauses?.length ? Math.max(...turn.pauses) : null,
   };
 }
 
@@ -318,11 +357,16 @@ export function delivery(turns: Turn[]): Delivery {
     .map(answerDelivery)
     .filter((a) => a.words >= SUBSTANTIVE_WORDS);
   const words = answers.reduce((n, a) => n + a.words, 0);
-  const fillers = answers.reduce((n, a) => n + a.fillers, 0);
+  const per100 = (n: number) => (words ? Math.round((n / words) * 1000) / 10 : 0);
+  const thinks = answers.map((a) => a.thinkSecs).filter((x): x is number => x !== null).sort((a, b) => a - b);
+  const mid = Math.floor(thinks.length / 2);
   return {
     answers,
-    fillersPer100: words ? Math.round((fillers / words) * 1000) / 10 : 0,
+    fillersPer100: per100(answers.reduce((n, a) => n + a.fillers, 0)),
+    phrasesPer100: per100(answers.reduce((n, a) => n + a.phrases, 0)),
     restarts: answers.reduce((n, a) => n + a.restarts, 0),
     long: answers.filter((a) => (a.seconds ?? 0) > LONG_ANSWER_SECONDS).map((a) => a.turnId),
+    medianThink: thinks.length ? (thinks.length % 2 ? thinks[mid]! : (thinks[mid - 1]! + thinks[mid]!) / 2) : null,
+    longPauses: answers.reduce((n, a) => n + a.longPauses, 0),
   };
 }

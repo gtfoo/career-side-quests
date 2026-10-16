@@ -14,6 +14,7 @@ import { CvPanel } from "./CvPanel";
 import { KeepTray, useCvWork } from "./useCvWork";
 import { decisiveRequirements } from "@/lib/pipeline/aggregate";
 import { Orb } from "../voice/Orb";
+import { CallClock, COACH_CLOCK } from "../voice/CallClock";
 import { VoiceConsent } from "../voice/VoiceConsent";
 import { Transcript, type Caption } from "../voice/Transcript";
 import { useCallLog, VoiceClock } from "../voice/useCallLog";
@@ -285,6 +286,7 @@ function Room({
               }
               onEnd={() => endSession()}
             />
+            <CallClock {...COACH_CLOCK} />
             {!signedIn && (
               <span className="text-center text-[12px] text-[var(--color-muted)]">
                 Calls are billed per minute, so you&rsquo;ll sign in first. Open

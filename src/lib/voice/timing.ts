@@ -16,7 +16,14 @@ export type Caption = {
   afterText?: number;
   /** Agent lines: seconds from the user last speaking (mic level) to this reply's voice starting. */
   afterVoice?: number;
+  /** User lines: seconds from the floor passing to them to their voice starting (mic level). */
+  thinkSecs?: number;
+  /** User lines: silences of PAUSE_SECS or more in the middle of the answer, in seconds (mic level). */
+  pauses?: number[];
 };
+
+/** A silence this long mid-answer is recorded as a pause. Shorter is breathing. */
+export const PAUSE_SECS = 2.5;
 
 /** m:ss.s — tenths, because latency lives below the second. */
 export function stamp(seconds: number): string {

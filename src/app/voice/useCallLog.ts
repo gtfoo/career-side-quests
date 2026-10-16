@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useConversationControls, useConversationMode } from "@elevenlabs/react";
 import { cleanCaption } from "@/lib/voice/captions";
-import type { Caption } from "@/lib/voice/timing";
+import { PAUSE_SECS, type Caption } from "@/lib/voice/timing";
 
 /**
  * Every line of a call, timed — so a pasted transcript carries the latency
@@ -17,6 +17,11 @@ import type { Caption } from "@/lib/voice/timing";
  *    from the mic level, so approximate.
  * The difference between the two is end-of-turn detection; afterText is the
  * agent's own thinking plus speech synthesis.
+ *
+ * For the user's answers, the same mic level gives delivery timing: how long
+ * they took to start (thinkSecs) and the silences in the middle (pauses).
+ * Approximate — a quiet voice or a noisy room moves them — so they feed
+ * coaching ("three long pauses in that answer"), never a score.
  */
 export { stamp, transcriptText, turnTiming, turnsText } from "@/lib/voice/timing";
 export type { Caption } from "@/lib/voice/timing";
@@ -32,6 +37,10 @@ export function useCallLog() {
   const userAt = useRef<number | null>(null);
   const speakAt = useRef<number | null>(null);
   const voiceAt = useRef<number | null>(null);
+  // The answer in progress: when the user's voice first came after the floor
+  // passed to them, and the silences since.
+  const firstVoice = useRef<number | null>(null);
+  const gaps = useRef<number[]>([]);
 
   const now = () => (t0.current === null ? 0 : (performance.now() - t0.current) / 1000);
 
@@ -59,7 +68,11 @@ export function useCallLog() {
       setCaptions([]);
     },
     onModeChange: ({ mode }: Mode) => {
-      if (mode === "listening") floorAt.current = now();
+      if (mode === "listening") {
+        floorAt.current = now();
+        firstVoice.current = null;
+        gaps.current = [];
+      }
       if (mode === "speaking" && userAt.current !== null && speakAt.current === null) {
         speakAt.current = now();
         settle();
@@ -70,8 +83,13 @@ export function useCallLog() {
       if (!text) return;
       const at = now();
       if (m.role === "user") {
-        setCaptions((c) => [...c, { role: "user", text, at, floorAt: floorAt.current ?? at }]);
+        const floor = floorAt.current ?? at;
+        const think = firstVoice.current !== null ? Math.max(0, firstVoice.current - floor) : undefined;
+        const pauses = gaps.current.map((g) => Math.round(g * 10) / 10);
+        setCaptions((c) => [...c, { role: "user", text, at, floorAt: floor, thinkSecs: think, pauses }]);
         floorAt.current = at;
+        firstVoice.current = null;
+        gaps.current = [];
         userAt.current = at;
         speakAt.current = null;
       } else {
@@ -83,7 +101,12 @@ export function useCallLog() {
 
   /** Called by <VoiceClock/> while the user's mic carries speech. */
   const heard = useCallback(() => {
-    voiceAt.current = now();
+    const t = now();
+    if (floorAt.current !== null && firstVoice.current === null && t >= floorAt.current) firstVoice.current = t;
+    else if (firstVoice.current !== null && voiceAt.current !== null && t - voiceAt.current >= PAUSE_SECS) {
+      gaps.current.push(t - voiceAt.current);
+    }
+    voiceAt.current = t;
   }, []);
 
   // For handlers that run as the call ends, after the last render.

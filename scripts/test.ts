@@ -66,6 +66,7 @@ import { sessions as evalSessions, overview as evalOverview } from "../src/lib/e
 import { indexKept } from "../src/lib/evals/types";
 import * as runs from "../src/lib/store/evalRuns";
 import { stamp, transcriptText, turnsText } from "../src/lib/voice/timing";
+import { COACH_CLOCK, INTERVIEW_CLOCK } from "../src/app/voice/CallClock";
 import { coachBrief, debriefBrief, decisiveGaps, fence, interviewPlan } from "../src/lib/voice/brief";
 import { agentLlmSafe, voiceStatus } from "../src/lib/voice/gate";
 import { cleanCaption } from "../src/lib/voice/captions";
@@ -1666,6 +1667,19 @@ function debriefTests() {
   check("fillers per 100 words, across answers", dv.fillersPer100, 0.4);
   check("answers over two minutes are flagged", dv.long, ["U2"]);
   ok("an old transcript without end times still counts, untimed", answerDelivery({ id: "U1", role: "user", text: "um hello there", t: 3 }).seconds === null);
+  const paused = answerDelivery({ id: "U2", role: "user", text: "So basically, you know, I'll say it was, I mean, a migration like Stripe's.", t: 0, end: 30, thinkSecs: 4.2, pauses: [2.6, 3.4, 5.1] });
+  check("filler phrases are counted apart from um and uh", paused.phrases, 4);
+  ok("and 'like' is not one, since it is so often a real word", !/like/.test(String(paused.phrases)));
+  check("only silences of 3 seconds or more count as long pauses", paused.longPauses, 2);
+  check("the longest pause is kept", paused.longestPause, 5.1);
+  check("and the time taken to start", paused.thinkSecs, 4.2);
+  const dp = delivery(numberTurns([
+    { role: "user", text: `${"word ".repeat(30)}`, t: 0, end: 20, thinkSecs: 2, pauses: [3] },
+    { role: "user", text: `${"word ".repeat(30)}`, t: 30, end: 50, thinkSecs: 6, pauses: [4, 1] },
+  ]));
+  check("median time to start an answer", dp.medianThink, 4);
+  check("long pauses across answers", dp.longPauses, 2);
+  ok("a saved interview keeps pause timings", numberTurns([{ role: "user", text: "x", t: 0, pauses: [3.25], thinkSecs: 1.04 }])[0]!.thinkSecs === 1);
 
   section("a transcript carries its timings when copied");
   check("times show tenths of a second", stamp(73.45), "1:13.5");
@@ -1784,6 +1798,10 @@ function debriefTests() {
   const hmNamed = [...new Set(JSON.stringify(hmCfg.conversation_config.agent).match(/\{\{\w+\}\}/g) ?? [])].map((x) => x.slice(2, -2)).filter((n) => !n.startsWith("system__")); // system__ variables are filled by ElevenLabs
   ok("and the interview sends every variable the hiring manager names", hmNamed.every((n) => n in interviewPlan(read).dynamicVariables));
   ok("the interviewer can see the call clock, so it paces itself instead of being cut off", JSON.stringify(hmCfg).includes("{{system__call_duration_secs}}"));
+  ok("the on-screen clock and its time checks use the interviewer's real cut-off", INTERVIEW_CLOCK.limit === hmCfg.conversation_config.conversation.max_duration_seconds && INTERVIEW_CLOCK.cues.every((c) => c.at < INTERVIEW_CLOCK.limit));
+  ok("and the coach's", COACH_CLOCK.limit === coachCfg.conversation_config.conversation.max_duration_seconds && COACH_CLOCK.cues.every((c) => c.at < COACH_CLOCK.limit));
+  ok("both agents know a 'Time check:' note is the system, not the candidate", [hmCfg, coachCfg].every((c) => /Time check:/.test(c.conversation_config.agent.prompt.prompt)));
+  ok("the coach raises delivery itself, from the counts", /Raise ONE delivery point yourself/.test(coachCfg.conversation_config.agent.prompt.prompt));
   ok("and the clock it is told about matches the real cut-off", hmCfg.conversation_config.conversation.max_duration_seconds === 1800 && /cut off at 30/.test(hmCfg.conversation_config.agent.prompt.prompt));
 }
 

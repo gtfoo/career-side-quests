@@ -15,6 +15,7 @@ import { clock, delivery, LONG_ANSWER_SECONDS, type Debrief, type Delivery, type
 import { CvPanel } from "../coach/CvPanel";
 import { KeepTray, useCvWork } from "../coach/useCvWork";
 import { Orb } from "../voice/Orb";
+import { CallClock, COACH_CLOCK } from "../voice/CallClock";
 import { VoiceConsent } from "../voice/VoiceConsent";
 import { Transcript, type Caption } from "../voice/Transcript";
 import { stamp, turnsText, turnTiming, useCallLog, VoiceClock } from "../voice/useCallLog";
@@ -400,6 +401,7 @@ function View({
             onEnd={() => endSession()}
           />
         )}
+        {consented && <CallClock {...COACH_CLOCK} />}
         <KeepTray work={work} />
 
         {callErr && (
@@ -521,9 +523,16 @@ function DeliveryPanel({ d }: { d: Delivery }) {
       <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--color-faint)]">
         How you said it · counted, not judged
       </span>
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-5 gap-4">
         <Stat value={`${d.fillersPer100}`} label="fillers per 100 words" note="um, uh — under 3 reads as practised" warn={d.fillersPer100 >= 3} />
+        <Stat value={`${d.phrasesPer100}`} label="filler phrases per 100 words" note={'"you know", "I\'ll say", "basically"'} warn={d.phrasesPer100 >= 2} />
         <Stat value={`${d.restarts}`} label="restarts" note="a word cut off or said twice" warn={d.restarts >= 10} />
+        <Stat
+          value={`${d.longPauses}`}
+          label="long pauses mid-answer"
+          note={d.medianThink !== null ? `3s+ silences · median ${d.medianThink.toFixed(1)}s to start (fine)` : "3s+ silences · from the mic, approximate"}
+          warn={d.longPauses >= 3}
+        />
         <Stat
           value={longest.seconds !== null ? `${Math.floor(longest.seconds / 60)}:${String(Math.round(longest.seconds % 60)).padStart(2, "0")}` : "—"}
           label="longest answer"
@@ -543,7 +552,8 @@ function DeliveryPanel({ d }: { d: Delivery }) {
             </span>
             <span>
               {a.seconds !== null ? `${Math.round(a.seconds)}s · ` : ""}
-              {a.fillers} fillers · {a.restarts} restarts
+              {a.fillers} fillers · {a.phrases} phrases · {a.restarts} restarts
+              {a.longPauses ? ` · ${a.longPauses} long pause${a.longPauses === 1 ? "" : "s"}` : ""}
             </span>
           </div>
         ))}

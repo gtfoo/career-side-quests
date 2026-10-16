@@ -215,10 +215,10 @@ export function debriefBrief(
   const deliveryLines = d.answers.length
     ? [
         "",
-        `DELIVERY (counted, not judged): ${d.fillersPer100} fillers (um, uh…) per 100 words; ${d.restarts} restarts (a word cut off or repeated). Under 3 per 100 is typical of a practised answer.`,
+        `DELIVERY (counted, not judged): ${d.fillersPer100} fillers (um, uh…) and ${d.phrasesPer100} filler phrases ("you know", "I'll say", "basically"…) per 100 words; ${d.restarts} restarts (a word cut off or repeated); ${d.longPauses} mid-answer pauses of 3 seconds or more${d.medianThink !== null ? `; median ${d.medianThink.toFixed(1)}s before starting an answer` : ""}. Under 3 fillers per 100 words is typical of a practised answer; a few seconds to think before answering is normal and fine. Pause timings are from the microphone level, so approximate.`,
         ...d.answers.map(
           (x) =>
-            `- answer at ${clock(x.t)}: ${x.seconds !== null ? `${Math.round(x.seconds)}s, ` : ""}${x.words} words, ${x.fillers} fillers, ${x.restarts} restarts${d.long.includes(x.turnId) ? " — LONG (over 2 minutes)" : ""}`,
+            `- answer at ${clock(x.t)}: ${x.seconds !== null ? `${Math.round(x.seconds)}s, ` : ""}${x.words} words, ${x.fillers} fillers, ${x.phrases} filler phrases, ${x.restarts} restarts${x.longPauses ? `, ${x.longPauses} long pause(s), longest ${x.longestPause?.toFixed(1)}s` : ""}${x.thinkSecs !== null ? `, ${x.thinkSecs.toFixed(1)}s before starting` : ""}${d.long.includes(x.turnId) ? " — LONG (over 2 minutes)" : ""}`,
         ),
       ]
     : [];

@@ -8,6 +8,7 @@ import { keep } from "@/lib/keep";
 import type { ReadResult } from "../ReadScreen";
 import { numberTurns } from "@/lib/pipeline/debrief";
 import { Orb } from "../voice/Orb";
+import { CallClock, INTERVIEW_CLOCK } from "../voice/CallClock";
 import { VoiceConsent } from "../voice/VoiceConsent";
 import { Transcript, type Caption } from "../voice/Transcript";
 import { useCallLog, VoiceClock } from "../voice/useCallLog";
@@ -61,6 +62,8 @@ export function InterviewRoom({ signedIn }: { signedIn: boolean }) {
         end: c.at,
         afterText: c.afterText,
         afterVoice: c.afterVoice,
+        thinkSecs: c.thinkSecs,
+        pauses: c.pauses,
       })),
     );
     if (!turns.some((t) => t.role === "user")) {
@@ -225,6 +228,7 @@ function Room({
               }
               onEnd={() => endSession()}
             />
+            <CallClock {...INTERVIEW_CLOCK} />
             {!signedIn && (
               <span className="text-center text-[12px] text-[var(--color-muted)]">
                 Calls are billed per minute, so you&rsquo;ll sign in first. Open
