@@ -43,6 +43,10 @@ export function useCvWork(
     local.save({ spoken: { readKey, items: next } });
   }
 
+  // Everything the user said aloud: this call's user turns, plus the
+  // interview in a review. Never the coach's words.
+  const said = [...captions.filter((c) => c.role === "user").map((c) => c.text), alsoSaid].join("\n");
+
   // The coach notes evidence in the user's own words; plain code checks the
   // words were actually said by the user in this call — never the coach's
   // paraphrase, never something the coach said.
@@ -50,7 +54,6 @@ export function useCvWork(
     "note_evidence",
     (p: { quote?: string; requirement_id?: string }) => {
       const quote = String(p?.quote ?? "").trim();
-      const said = [...captions.filter((c) => c.role === "user").map((c) => c.text), alsoSaid].join("\n");
       // Spoken grounding: the recogniser glues words and keeps every "um",
       // and a quote should not fail on either.
       if (!isSpokenGrounded(quote, said)) {
@@ -78,7 +81,7 @@ export function useCvWork(
       if (!cv) return "Not shown: the CV text is not available for this read.";
       const original = String(p?.original ?? "");
       const proposed = String(p?.proposed ?? "");
-      const verdict = checkEdit(cv, original, proposed);
+      const verdict = checkEdit(cv, original, proposed, said);
       if (!verdict.ok) return `Not shown. ${verdict.reason}`;
       const edit: CvEdit = {
         id: `e${Date.now()}`,

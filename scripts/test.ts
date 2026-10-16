@@ -70,7 +70,7 @@ import { COACH_CLOCK, INTERVIEW_CLOCK } from "../src/app/voice/CallClock";
 import { coachBrief, debriefBrief, decisiveGaps, fence, interviewPlan } from "../src/lib/voice/brief";
 import { agentLlmSafe, voiceStatus } from "../src/lib/voice/gate";
 import { cleanCaption } from "../src/lib/voice/captions";
-import { applyEdits, checkEdit, cvOnly, locate, toMarkdown, type CvEdit } from "../src/lib/voice/cvEdit";
+import { applyEdits, checkEdit, cvOnly, locate, spokenNumbers, toMarkdown, type CvEdit } from "../src/lib/voice/cvEdit";
 import { mayTrainOnInput } from "../src/lib/llm";
 import type {
   JobTarget,
@@ -1511,6 +1511,22 @@ function voiceTests() {
       checkEdit(cv, "Led migration of 12 services to AWS, cutting cost 30%", "Led migration of 12 services to AWS for {{n}} customers, cutting cost 30%").ok, true);
     ok("an edit of a line not in the CV is refused", !checkEdit(cv, "Founded a unicorn startup in Paris", "Co-founded a startup").ok);
     ok("an edit that changes nothing is refused", !checkEdit(cv, "Led migration of 12 services to AWS, cutting cost 30%", "led migration of 12 services to AWS, cutting cost 30%").ok);
+
+    // Owner's rule, 2026-10-16: a figure the user said aloud is theirs.
+    const line = "Led migration of 12 services to AWS, cutting cost 30%";
+    const said = "um, closures fell by, I would say, 80, 90% after the clean-up, and it took over four years";
+    check("a number the user said may go on the CV",
+      checkEdit(cv, line, "Migrated 12 services to AWS, cutting cost 30% and wrongful closures ~80%", said).ok, true);
+    check("so may one they said in words",
+      checkEdit(cv, line, "Migrated 12 services to AWS over 4 years, cutting cost 30%", said).ok, true);
+    const notSaid = checkEdit(cv, line, "Migrated 12 services to AWS, cutting cost 30% and closures 75%", said);
+    ok("a number nobody said is still refused", !notSaid.ok && /75/.test(notSaid.reason));
+    ok("and without anything said, the old rule holds",
+      !checkEdit(cv, line, "Migrated 12 services to AWS, cutting cost 30% and wrongful closures ~80%").ok);
+    check("spoken numbers: digits, words, and compounds",
+      spokenNumbers("about 80% of twenty-five teams, two hundred and five users, ninety nine").sort(),
+      ["205", "25", "80", "99"]);
+    check("spoken numbers: adjacent tens stay separate", spokenNumbers("eighty ninety"), ["80", "90"]);
 
     const e = (id: string, original: string, proposed: string, status: CvEdit["status"]): CvEdit => ({ id, original, proposed, status });
     const out = applyEdits(cv, [

@@ -33,7 +33,7 @@
         "path": "proposed",
         "eval": {
           "type": "llm",
-          "description": "A rewrite of that CV line that reflects the roughly 80 percent reduction the candidate described. Any figure must sit inside {{double braces}} as a placeholder, because the app refuses a number outside braces that is not already in the original line. No other numbers."
+          "description": "A rewrite of that CV line that reflects the roughly 80 percent reduction the candidate described. The candidate said 80 aloud, so it may appear as a plain figure (e.g. ~80%) or as a {{placeholder}}. No other numbers: any figure the candidate did not say must sit inside {{double braces}}."
         }
       }
     ]

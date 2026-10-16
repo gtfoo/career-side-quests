@@ -59,7 +59,7 @@ Read `AGENTS.md` (the fork decisions at the top), `TASKS.md`, `VOICE.md` and
 
 ## 3. Open questions and requests not done
 
-1. **Numbers said aloud in CV edits (awaiting the owner).** `checkEdit` only
+1. **RESOLVED 2026-10-16 (local session): numbers said aloud are now allowed.** Was: **Numbers said aloud in CV edits (awaiting the owner).** `checkEdit` only
    allows digits already in the original CV line, so "about 80%" said in an
    interview becomes a `{{placeholder}}`. Recommendation given to the owner:
    allow a number that `isSpokenGrounded` finds in the user's own transcript
@@ -78,7 +78,7 @@ Read `AGENTS.md` (the fork decisions at the top), `TASKS.md`, `VOICE.md` and
    never been run either; it costs credits.
 4. **`.env.example` still lists `ELEVENLABS_RECRUITER_AGENT_ID`.** The
    recruiter was removed; delete that line.
-5. **Product name is still undecided.** It is "Career Side Quests" in
+5. **RESOLVED 2026-10-16: renamed to "Interview Ready".** Was: **Product name is still undecided.** It is "Career Side Quests" in
    `src/config/product.ts`; the owner never answered.
 6. **Earlier unanswered item:** the owner reported a quick read missing
    Mandarin, possibly a PDF-extraction or quote-grounding miss. They were

@@ -12,7 +12,7 @@
       },
       "proposed": {
         "type": "string",
-        "description": "The rewritten line. Keep any numbers that are already in the original line. Never add a new number, figure or date: write a {{placeholder}} such as {{n}}% or {{team size}} for the user to fill in."
+        "description": "The rewritten line. Keep any numbers that are already in the original line. A figure the user said out loud may be used as they said it. Never add any other number, figure or date: write a {{placeholder}} such as {{n}}% or {{team size}} for the user to fill in."
       },
       "requirement_id": {
         "type": "string",

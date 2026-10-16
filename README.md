@@ -1,4 +1,6 @@
-# Career Side Quests
+# Interview Ready
+
+A fork of Career Side Quests (renamed 2026-10-16).
 
 See exactly where you stand for the job you want — and the shortest route
 across the gap.

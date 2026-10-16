@@ -6,9 +6,9 @@
  * env vars — see AGENTS.md.
  */
 export const PRODUCT = {
-  name: "Career Side Quests",
+  name: "Interview Ready",
   /** Short form for tight spaces (headers, tabs). */
-  shortName: "Side Quests",
+  shortName: "Interview Ready",
   tagline: "See exactly where you stand for the job you want.",
-  host: "career-side-quests.gtfoo.com",
+  host: "eleven-labs-interview.gtfoo.com",
 } as const;

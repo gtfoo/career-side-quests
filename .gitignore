@@ -33,3 +33,6 @@ tsconfig.tsbuildinfo
 .DS_Store
 *.log
 public/stub-read.json
+
+# Cloud-session conversation export: may quote a CV or keys, never commit
+handoff/

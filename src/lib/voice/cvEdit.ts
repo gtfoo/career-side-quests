@@ -8,9 +8,10 @@
  *     the CV text — tolerant of the cosmetic drift a PDF introduces (wrapped
  *     lines, smart quotes, dashes, case), and of nothing else.
  *  2. It invents no numbers. A digit in the new line must already appear in
- *     the line it replaces; a new figure has to be a {{placeholder}} for the
- *     user to fill in. Owner's rule, 2026-10-13: a number the user wrote is not
- *     invented, so it may stay.
+ *     the line it replaces, or in what the user said aloud; any other figure
+ *     has to be a {{placeholder}} for the user to fill in. Owner's rules: a
+ *     number the user wrote is not invented (2026-10-13), and neither is one
+ *     they said (2026-10-16).
  *
  * An edit that fails is never shown. The coach is told why, so it can fix it.
  */
@@ -78,10 +79,61 @@ function numbers(text: string): string[] {
   ).map((n) => n.replace(/%$/, ""));
 }
 
+const UNITS = [
+  "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+  "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen",
+];
+const TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+
+/**
+ * Numbers in speech. The recogniser writes most figures as digits ("80, 90%")
+ * but small ones as words ("over four years"), so both are read: digits as in
+ * numbers(), and spelled-out numbers below a thousand ("twenty five", "two
+ * hundred"). Larger spoken figures are not parsed, so an edit using one is
+ * refused and falls back to a placeholder — the safe direction.
+ */
+export function spokenNumbers(text: string): string[] {
+  const out = numbers(text);
+  const words = text.toLowerCase().replace(/-/g, " ").match(/[a-z]+/g) ?? [];
+  let n: number | null = null;
+  const flush = () => {
+    if (n !== null) out.push(String(n));
+    n = null;
+  };
+  for (const w of words) {
+    const unit = UNITS.indexOf(w);
+    const ten = TENS.indexOf(w);
+    if (unit >= 0) {
+      // "twenty" + "five" combine; "five" after "five" is a new number.
+      if (n !== null && n % 100 >= 20 && n % 10 === 0) n += unit;
+      else if (n !== null && n % 100 === 0 && n > 0) n += unit;
+      else { flush(); n = unit; }
+    } else if (ten >= 2) {
+      if (n !== null && n % 100 === 0 && n > 0) n += ten * 10;
+      else { flush(); n = ten * 10; }
+    } else if (w === "hundred" && (n === null || n < 10)) {
+      n = (n ?? 1) * 100;
+    } else if (w === "and" && n !== null && n % 100 === 0 && n > 0) {
+      continue; // "two hundred and five"
+    } else {
+      flush();
+    }
+  }
+  flush();
+  return out;
+}
+
+/**
+ * `said` is what the user said aloud — this call's user turns, plus the
+ * interview in a review. Owner's rule, 2026-10-16: a figure the user said is
+ * theirs, like one they wrote, so it may go on the CV. The coach's own speech
+ * is never in `said`, so it cannot license a number by saying it first.
+ */
 export function checkEdit(
   cv: string,
   original: string,
   proposed: string,
+  said = "",
 ): { ok: true } | { ok: false; reason: string } {
   const o = original.trim();
   const p = proposed.trim();
@@ -96,12 +148,12 @@ export function checkEdit(
   if (o.replace(/\s+/g, " ").toLowerCase() === p.replace(/\s+/g, " ").toLowerCase()) {
     return { ok: false, reason: "The new line is the same as the original." };
   }
-  const allowed = new Set(numbers(o));
+  const allowed = new Set([...numbers(o), ...spokenNumbers(said)]);
   const invented = numbers(p).filter((n) => !allowed.has(n));
   if (invented.length) {
     return {
       ok: false,
-      reason: `The new line adds numbers the CV does not contain (${[...new Set(invented)].join(", ")}). Use a {{placeholder}} for any figure the user has not given.`,
+      reason: `The new line adds numbers that are neither in that CV line nor in anything the user said (${[...new Set(invented)].join(", ")}). Use a {{placeholder}} for any figure the user has not given.`,
     };
   }
   return { ok: true };

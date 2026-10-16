@@ -62,9 +62,11 @@ still applies unless a section here says otherwise. Decisions made for the fork:
   sets `originalDocs` aside once and records a version; "Restore original"
   puts it back.
 - **Quick read is the default** (see "Model choice is empirical").
-- **CV edits may keep numbers that are already in the original line.** New
-  numbers must still be `{{placeholders}}` — the rule is "never invent", and a
-  digit the user wrote is not invented.
+- **CV edits may keep numbers that are already in the original line, or that
+  the user said aloud** in the call or the interview (added 2026-10-16). Any
+  other number must still be a `{{placeholder}}` — the rule is "never invent",
+  and a figure the user wrote or said is not invented. The coach's own speech
+  never counts (`checkEdit` in `src/lib/voice/cvEdit.ts`).
 - **Voice agents are code in `agents/`**, pushed with `npm run push-agents --
   --confirm` (ids land in `agents/ids.json`). Every agent runs in ElevenLabs'
   zero-retention mode with voice recording off and auth on, on a model
