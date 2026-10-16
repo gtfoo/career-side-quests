@@ -1,6 +1,7 @@
 import type { EvalRun } from "@/lib/store/evalRuns";
 import type { SessionReview } from "@/lib/evals/review";
 import { describe, pct, type Agreement } from "@/lib/evals/metrics";
+import type { CallAnalysis } from "@/lib/voice/elevenlabs";
 
 /** Shared pieces of the admin pages. Server components. */
 
@@ -107,3 +108,49 @@ export function ReviewView({ review }: { review: SessionReview }) {
 }
 
 export { pct };
+
+const RESULT_TONE: Record<string, string> = {
+  success: "text-[var(--color-carry)]",
+  failure: "text-[var(--color-block)]",
+  unknown: "text-[var(--color-faint)]",
+};
+
+/**
+ * ElevenLabs' post-call evaluation of one call: a verdict and rationale per
+ * criterion, then what it extracted. `names` maps a criterion or field id to
+ * the name in agents/evaluation/.
+ */
+export function ElevenLabsEval({ analysis, names }: { analysis: CallAnalysis | null; names: Record<string, string> }) {
+  if (!analysis) {
+    return <span className="text-[13px] text-[var(--color-muted)]">Not available — this call ran on a zero-retention agent, or ElevenLabs could not be reached.</span>;
+  }
+  if (analysis.status !== "done" || !analysis.criteria.length) {
+    return <span className="text-[13px] text-[var(--color-muted)]">ElevenLabs is still analysing this call ({analysis.status}). Refresh in a minute.</span>;
+  }
+  const passed = analysis.criteria.filter((c) => c.result === "success").length;
+  const judged = analysis.criteria.filter((c) => c.result !== "unknown").length;
+  return (
+    <div className="flex flex-col gap-3">
+      <Stat value={`${passed}/${judged}`} label="criteria met (unknowns excluded)" warn={passed < judged} />
+      {analysis.summary && <p className="text-[13px] text-[var(--color-muted)]">{analysis.summary}</p>}
+      {analysis.criteria.map((c) => (
+        <div key={c.id} className="grid grid-cols-[220px_80px_1fr] gap-3 border-t border-[var(--color-rule)]/60 py-1.5 text-[13px]">
+          <span>{names[c.id] ?? c.id}</span>
+          <span className={`font-mono text-[11px] uppercase ${RESULT_TONE[c.result] ?? ""}`}>{c.result}</span>
+          <span className="text-[var(--color-muted)]">{c.rationale}</span>
+        </div>
+      ))}
+      {analysis.data.length > 0 && (
+        <div className="flex flex-col gap-1 pt-1">
+          <h3 className="font-mono text-[10px] uppercase tracking-wider text-[var(--color-faint)]">Extracted</h3>
+          {analysis.data.map((d) => (
+            <div key={d.id} className="grid grid-cols-[220px_1fr] gap-3 text-[13px]">
+              <span className="text-[var(--color-muted)]">{d.id.replace(/_/g, " ")}</span>
+              <span>{d.value === null || d.value === "" ? "—" : String(d.value)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

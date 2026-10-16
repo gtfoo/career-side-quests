@@ -135,10 +135,25 @@ what reaches the screen**:
   me" true rather than assumed. The account page shows what is kept, and
   offers a download and a delete. **Opening the app to the public needs a
   review of this first** (see `TASKS.md`).
-- **ElevenLabs keeps nothing either.** Every agent runs in zero-retention
-  mode with voice recording off. Agents are private (signed conversation
-  tokens), and calls require sign-in. There is no webhook: the browser already
-  receives every transcript line, so the transcript is captured there.
+- **ElevenLabs keeps nothing either — except for the owner.** The shared
+  agents run in zero-retention mode with voice recording off. Agents are
+  private (signed conversation tokens), and calls require sign-in. There is no
+  webhook: the browser already receives every transcript line, so the
+  transcript is captured there.
+- **The owner's calls are evaluated by ElevenLabs** (owner, 2026-10-16).
+  Zero-retention is per agent, not per user, so the allowlisted owner gets
+  their own copy of each agent (`<agent>_owner` in `agents/ids.json`), derived
+  in code from the shared config (`src/lib/voice/ownerAgent.ts`) so the
+  prompts cannot drift. Those copies keep the transcript for 7 days, record no
+  audio, and run ElevenLabs' post-call **success evaluation and data
+  collection** from `agents/evaluation/`: seven criteria for the interviewer
+  (no mid-interview feedback, no protected characteristics, probes vague
+  answers, one question at a time, covers the ground, closes gracefully,
+  stays in role) and seven for the coach (judges retries against the skill,
+  reviews examples with STAR-R, invents no numbers, honest about gaps, follows
+  the user, conversational turns, ends with one next step). The judge is GPT-5 — a different lab from
+  the Claude agents, checked by `npm test` and by `push-agents`. `/admin`
+  shows each criterion's verdict and rationale beside the app's own evals.
 - **Voice stays off until ElevenLabs training is opted out.** ElevenLabs
   trains on input by default, and the opt-out is an account setting the API
   cannot see. So `mayTrainOnInput("elevenlabs")` stays true until an operator
@@ -193,3 +208,18 @@ owner's explicit approval. They are listed in `TASKS.md`.
   showing whether the answer is getting more specific.
 - **Measurement.** The quick-vs-detailed comparison, and a small eval set for
   the debrief built from transcripts scored by a human.
+
+## STAR-R: reviewing examples (owner, 2026-10-17)
+
+Every example answer in the interview is broken into **Situation, Task,
+Action, Result and Reflection**, the last being what the candidate learned or
+would do differently, so an answer shows judgement and not only an outcome.
+The debrief's one model call returns each part in the candidate's own words,
+or null; code checks every part with `isSpokenGrounded` against the
+candidate's turns and removes any it cannot find, as with every other quote.
+STAR-R is coaching, not scoring: the level ladder still decides the level, and
+STAR-R appears only for answers that described something (level 2 or 3). The
+debrief page shows which parts were there; the coach's review is given each
+example's parts, names the one or two that were missing, asks for the whole
+shape on a retry ending in the reflection, and never supplies the learning
+itself.

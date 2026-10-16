@@ -59,6 +59,7 @@ export function CoachRoom({ signedIn }: { signedIn: boolean }) {
           mode: read.previous ? "followup" : "walkthrough",
           readKey: local.readKeyOf(read),
           captions: log.latest.current,
+          conversationId: log.conversation.current,
         })
       }
     >

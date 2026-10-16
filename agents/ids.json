@@ -1,6 +1,8 @@
 {
   "hiring_manager": "agent_8201m4vx06p4eha9tw71x05szwfs",
   "coach": "agent_7801m4vx087aeezb5hdn45n8crd1",
+  "hiring_manager_owner": "agent_8601m53hykg2ftbv3t869p4dehtp",
+  "coach_owner": "agent_2401m53hyshyfdyv33mzq229x5d8",
   "tools": {
     "focus_requirement": "tool_5501m4vwzyn2ej8tsxm46m215aqy",
     "propose_cv_edit": "tool_7401m4x9nf8be9ntdwe9yc4fwxqe",

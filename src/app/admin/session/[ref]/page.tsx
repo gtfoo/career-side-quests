@@ -7,7 +7,14 @@ import { listRuns } from "@/lib/store/evalRuns";
 import { pct } from "@/lib/evals/metrics";
 import { stamp } from "@/lib/voice/timing";
 import { AutoRefresh, RunButton } from "../../controls";
-import { Card, RunCard, Stat, agreementLine } from "../../parts";
+import { Card, ElevenLabsEval, RunCard, Stat, agreementLine } from "../../parts";
+import { callAnalysis } from "@/lib/voice/elevenlabs";
+import hmEval from "../../../../../agents/evaluation/hiring-manager.json";
+import coachEval from "../../../../../agents/evaluation/coach.json";
+
+const NAMES: Record<string, string> = Object.fromEntries(
+  [...hmEval.evaluation.criteria, ...coachEval.evaluation.criteria].map((c) => [c.id, c.name]),
+);
 
 /**
  * One practice session for review: its free evals, an AI review on request,
@@ -24,6 +31,13 @@ export default async function AdminSession({ params }: { params: Promise<{ ref: 
   const reviews = listRuns(user.id).filter((r) => r.kind === "review" && r.target === ref);
   const leadAt = new Set(s.leads.map((h) => `${h.where}|${h.text}`));
   const findings = s.debrief?.findings ?? [];
+  // ElevenLabs' own evaluation, for calls made on the owner's agents. Fetched
+  // live: it is ElevenLabs' record, kept there for 7 days, not ours.
+  const [interviewEval, ...reviewEvals] = await Promise.all(
+    [s.interview.payload.conversationId, ...s.reviews.map((r) => r.payload.conversationId)].map((id) =>
+      id ? callAnalysis(id) : Promise.resolve(undefined),
+    ),
+  );
 
   return (
     <main className="mx-auto flex max-w-[1100px] flex-col gap-6 px-6 pb-24">
@@ -92,6 +106,12 @@ export default async function AdminSession({ params }: { params: Promise<{ ref: 
         </Card>
       )}
 
+      {interviewEval !== undefined && (
+        <Card title="ElevenLabs evaluation · interview" note="ElevenLabs' post-call analysis on the owner's agents: each criterion in agents/evaluation/ judged by GPT-5, a different lab from the Claude agents.">
+          <ElevenLabsEval analysis={interviewEval} names={NAMES} />
+        </Card>
+      )}
+
       <Card title="Interview transcript">
         {s.interview.payload.turns.map((t) => {
           const flagged = leadAt.has(`interview|${t.text.slice(0, 200)}`);
@@ -108,8 +128,9 @@ export default async function AdminSession({ params }: { params: Promise<{ ref: 
         })}
       </Card>
 
-      {s.reviews.map((r) => (
+      {s.reviews.map((r, ri) => (
         <Card key={r.ref} title={`Coach review · ${r.ref.split("|")[1]?.slice(0, 16).replace("T", " ") ?? ""}`}>
+          {reviewEvals[ri] !== undefined && <ElevenLabsEval analysis={reviewEvals[ri]!} names={NAMES} />}
           {r.payload.captions.map((c, i) => {
             const flagged = leadAt.has(`review|${c.text.slice(0, 200)}`);
             return (

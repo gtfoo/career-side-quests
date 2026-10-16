@@ -11,7 +11,7 @@ import * as local from "@/lib/store/local";
 import { keep } from "@/lib/keep";
 import type { HumanLabels } from "@/lib/evals/metrics";
 import { Track, type ReadResult } from "../ReadScreen";
-import { clock, delivery, LONG_ANSWER_SECONDS, type Debrief, type Delivery, type ValidatedFinding } from "@/lib/pipeline/debrief";
+import { STAR_PARTS, clock, delivery, LONG_ANSWER_SECONDS, type Debrief, type Delivery, type Star, type StarPart, type ValidatedFinding } from "@/lib/pipeline/debrief";
 import { CvPanel } from "../coach/CvPanel";
 import { KeepTray, useCvWork } from "../coach/useCvWork";
 import { Orb } from "../voice/Orb";
@@ -64,6 +64,7 @@ export function DebriefView({ signedIn }: { signedIn: boolean }) {
           mode: "debrief",
           interviewEndedAt: state.interview!.endedAt,
           captions: log.latest.current,
+          conversationId: log.conversation.current,
         })
       }
     >
@@ -413,6 +414,55 @@ function View({
   );
 }
 
+const STAR_LABEL: Record<StarPart, string> = {
+  situation: "Situation",
+  task: "Task",
+  action: "Action",
+  result: "Result",
+  reflection: "Reflection",
+};
+
+/**
+ * The example's STAR-R shape: which parts were said, in the candidate's own
+ * (checked) words, and which were missing. Open it to see the words.
+ */
+function StarRow({ star }: { star: Star }) {
+  const missing = STAR_PARTS.filter((p) => !star[p]);
+  return (
+    <details className="text-[13px]">
+      <summary className="flex cursor-pointer list-none flex-wrap items-center gap-1.5">
+        <span className="mr-1 font-mono text-[10px] uppercase tracking-wider text-[var(--color-faint)]">STAR-R</span>
+        {STAR_PARTS.map((p) => (
+          <span
+            key={p}
+            title={star[p] ?? "Not in your answer"}
+            className={`border px-1.5 py-0.5 font-mono text-[10px] ${
+              star[p]
+                ? "border-[var(--color-carry)] text-[var(--color-carry)]"
+                : "border-dashed border-[var(--color-rule)] text-[var(--color-faint)]"
+            }`}
+          >
+            {STAR_LABEL[p]}
+          </span>
+        ))}
+        <span className="text-[12px] text-[var(--color-muted)]">
+          {missing.length ? `missing: ${missing.map((p) => STAR_LABEL[p].toLowerCase()).join(", ")}` : "every part there"}
+        </span>
+      </summary>
+      <dl className="mt-2 grid grid-cols-[90px_1fr] gap-x-3 gap-y-1 border-l-2 border-[var(--color-rule)] pl-3">
+        {STAR_PARTS.map((p) => (
+          <div key={p} className="contents">
+            <dt className="font-mono text-[10px] uppercase tracking-wider text-[var(--color-faint)]">{STAR_LABEL[p]}</dt>
+            <dd className={star[p] ? "" : "text-[var(--color-faint)]"}>
+              {star[p] ? <>&ldquo;{star[p]}&rdquo;</> : p === "reflection" ? "Not said — what did you learn, or what would you do differently?" : "Not said"}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  );
+}
+
 function FindingRow({
   f,
   practiseRank,
@@ -460,6 +510,7 @@ function FindingRow({
           )}
         </q>
       )}
+      {f.star && <StarRow star={f.star} />}
       {cmp && (
         <p className="text-[13px]">
           <span className={`mr-2 font-mono text-[10px] uppercase tracking-wider ${cmp.tone}`}>{cmp.word}</span>

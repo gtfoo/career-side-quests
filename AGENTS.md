@@ -29,6 +29,11 @@ still applies unless a section here says otherwise. Decisions made for the fork:
   never stored. The last interview's transcript and debrief live in the
   browser too (the coach's review needs the transcript); the next interview
   replaces them, and the debrief page deletes them on request.
+  **Owner mode is the exception to all of this** (2026-10-16): for accounts on
+  `KEEP_DATA_FOR`, reads, CVs and transcripts are kept on the server, and calls
+  run on owner copies of the agents that ElevenLabs keeps for 7 days to
+  evaluate them (`src/lib/voice/ownerAgent.ts`). Everyone else's calls stay
+  zero-retention. Never route a non-allowlisted account to an owner agent.
 - **The flow is read → interview → coach review** (owner, 2026-10-15). The
   review covers the answers *and* the CV; its `note_evidence` may quote the
   interview as well as the review call. The walkthrough is the secondary path,
@@ -41,7 +46,10 @@ still applies unless a section here says otherwise. Decisions made for the fork:
   quote must be the candidate's own turn, never the interviewer's; a short
   agreeing reply caps at 1; undersold/unsupported is arithmetic against the CV
   levels. `debrief.ts` must stay pure — the pages import it; the model call is
-  in `debriefScore.ts`.
+  in `debriefScore.ts`. Each example is also broken into STAR-R (Situation,
+  Task, Action, Result, Reflection; owner, 2026-10-17), every part a checked
+  quote of the candidate's own words. STAR-R is for coaching and never moves
+  the level.
 - **Spoken quotes are matched with `isSpokenGrounded`, not `isGrounded`.** The
   recogniser glues words at segment boundaries ("aclient-facing") and keeps
   every "um"; a model quoting the same words cleanly would otherwise fail and

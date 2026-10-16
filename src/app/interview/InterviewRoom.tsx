@@ -73,7 +73,12 @@ export function InterviewRoom({ signedIn }: { signedIn: boolean }) {
     const endedAt = new Date().toISOString();
     const interview = { readKey: local.readKeyOf(read), askedIds: ids, turns, endedAt };
     local.save({ interview });
-    keep("interview", endedAt, { ...interview, role: read.target.title, company: read.target.company });
+    keep("interview", endedAt, {
+      ...interview,
+      role: read.target.title,
+      company: read.target.company,
+      conversationId: log.conversation.current,
+    });
     window.location.assign("/debrief");
   }
 

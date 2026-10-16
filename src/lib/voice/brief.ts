@@ -1,6 +1,6 @@
 import { decisiveRequirements } from "@/lib/pipeline/aggregate";
 import type { Assessment, Gap, JobTarget, Requirement } from "@/lib/schema";
-import { clock, delivery, type Debrief, type Turn } from "@/lib/pipeline/debrief";
+import { STAR_PARTS, clock, delivery, type Debrief, type Star, type Turn } from "@/lib/pipeline/debrief";
 import { cvOnly } from "./cvEdit";
 
 /**
@@ -181,6 +181,15 @@ const COMPARISON: Record<string, string> = {
  * code kept after checking every quote against the user's own turns; the
  * coach talks about those, not its own fresh judgement of the transcript.
  */
+/**
+ * One line per example: each STAR-R part as their words, or MISSING. Words,
+ * not symbols, because the coach reads it; quotes fenced like every other
+ * line of theirs.
+ */
+function starLine(star: Star): string {
+  return STAR_PARTS.map((p) => `${p} ${star[p] ? fence(star[p]!, 120) : "MISSING"}`).join("; ");
+}
+
 export function debriefBrief(
   read: ReadForVoice,
   debrief: Debrief,
@@ -196,6 +205,7 @@ export function debriefBrief(
         : "  in the interview: not reached",
       `  on the CV: level ${f.cvLevel} of 3${f.cvQuote ? ` — ${f.cvQuoteSaid ? "from something they said in a coach call, NOT on the CV yet: " : ""}${fence(f.cvQuote)}` : ""}`,
       f.comparison ? `  comparison: ${COMPARISON[f.comparison]}` : null,
+      f.covered && f.star ? `  STAR-R of their example: ${starLine(f.star)}` : null,
       f.covered ? `  a stronger answer would include: ${fence(f.missing, 240)}` : null,
     ]
       .filter(Boolean)

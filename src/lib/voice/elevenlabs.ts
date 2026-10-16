@@ -18,3 +18,43 @@ export async function conversationToken(
   const body = (await res.json()) as { token: string; conversation_id: string };
   return { token: body.token, conversationId: body.conversation_id };
 }
+
+export type CallAnalysis = {
+  /** "done" once ElevenLabs has finished analysing; until then, no results. */
+  status: string;
+  summary: string | null;
+  criteria: Array<{ id: string; result: "success" | "failure" | "unknown"; rationale: string }>;
+  data: Array<{ id: string; value: unknown; rationale: string }>;
+};
+
+/**
+ * ElevenLabs' own post-call evaluation of one conversation: the criteria in
+ * agents/evaluation/, judged by a model from a different lab. Only the owner's
+ * agents are evaluated and keep their conversations; for anything else this
+ * returns null. A free read, never cached — results arrive a little after the
+ * call ends.
+ */
+export async function callAnalysis(conversationId: string): Promise<CallAnalysis | null> {
+  const key = process.env.ELEVENLABS_API_KEY;
+  if (!key || !/^[\w-]+$/.test(conversationId)) return null;
+  const res = await fetch(
+    `https://api.elevenlabs.io/v1/convai/conversations/${conversationId}`,
+    { headers: { "xi-api-key": key }, cache: "no-store" },
+  ).catch(() => null);
+  if (!res?.ok) return null;
+  const body = (await res.json()) as {
+    status?: string;
+    analysis?: {
+      transcript_summary?: string;
+      evaluation_criteria_results?: Record<string, { criteria_id: string; result: CallAnalysis["criteria"][number]["result"]; rationale: string }>;
+      data_collection_results?: Record<string, { data_collection_id: string; value?: unknown; rationale: string }>;
+    } | null;
+  };
+  const a = body.analysis ?? null;
+  return {
+    status: body.status ?? "unknown",
+    summary: a?.transcript_summary ?? null,
+    criteria: Object.values(a?.evaluation_criteria_results ?? {}).map((c) => ({ id: c.criteria_id, result: c.result, rationale: c.rationale })),
+    data: Object.values(a?.data_collection_results ?? {}).map((d) => ({ id: d.data_collection_id, value: d.value ?? null, rationale: d.rationale })),
+  };
+}

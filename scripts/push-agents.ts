@@ -17,6 +17,7 @@
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { agentLlmSafe } from "../src/lib/voice/gate";
+import { labOf, ownerVariant, type Analysis } from "../src/lib/voice/ownerAgent";
 
 const API = "https://api.elevenlabs.io/v1/convai";
 const DIR = join(process.cwd(), "agents");
@@ -27,6 +28,27 @@ const AGENTS = [
   { key: "hiring_manager", file: "hiring-manager.json" },
   { key: "coach", file: "coach.json" },
 ] as const;
+
+/**
+ * Each agent also gets an owner copy, `<key>_owner`, with ElevenLabs' post-call
+ * evaluation from agents/evaluation/<file> (see src/lib/voice/ownerAgent.ts).
+ */
+function variants(key: string, file: string, raw: Record<string, unknown>) {
+  const analysis = JSON.parse(readFileSync(join(DIR, "evaluation", file), "utf8")) as Analysis;
+  const llm = (raw as { conversation_config: { agent: { prompt: { llm: string } } } }).conversation_config.agent.prompt.llm;
+  // The judge reads the whole transcript, CV quotes included: same CV rule as
+  // the agent's own model. And it must not share the agent's blind spots.
+  if (!agentLlmSafe(analysis.analysis_llm)) {
+    throw new Error(`evaluation/${file}: analysis_llm "${analysis.analysis_llm}" is not cleared for personal data`);
+  }
+  if (labOf(analysis.analysis_llm) === labOf(llm)) {
+    throw new Error(`evaluation/${file}: the judge (${analysis.analysis_llm}) is from the same lab as the agent (${llm})`);
+  }
+  return [
+    { key, config: raw },
+    { key: `${key}_owner`, config: ownerVariant(raw as Parameters<typeof ownerVariant>[0], analysis) as Record<string, unknown> },
+  ];
+}
 
 type Ids = Record<string, string>;
 type Store = { agents: Record<string, string>; tools: Record<string, string> };
@@ -109,15 +131,17 @@ async function main() {
     if (!agentLlmSafe(llm)) {
       throw new Error(`${file}: llm "${llm}" is not cleared for personal data (see agentLlmSafe)`);
     }
-    const config = resolve(raw, s) as Record<string, unknown>;
-    if (s.agents[key]) {
-      await call("PATCH", `/agents/${s.agents[key]}`, config);
-      console.log(`agent ${key}  updated  ${s.agents[key]}`);
-    } else {
-      const out = await call("POST", "/agents/create", config);
-      s.agents[key] = out.agent_id as string;
-      save(s);
-      console.log(`agent ${key}  created  ${s.agents[key]}`);
+    for (const v of variants(key, file, raw)) {
+      const config = resolve(v.config, s) as Record<string, unknown>;
+      if (s.agents[v.key]) {
+        await call("PATCH", `/agents/${s.agents[v.key]}`, config);
+        console.log(`agent ${v.key}  updated  ${s.agents[v.key]}`);
+      } else {
+        const out = await call("POST", "/agents/create", config);
+        s.agents[v.key] = out.agent_id as string;
+        save(s);
+        console.log(`agent ${v.key}  created  ${s.agents[v.key]}`);
+      }
     }
   }
   save(s);

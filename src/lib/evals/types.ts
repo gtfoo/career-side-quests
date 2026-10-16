@@ -23,13 +23,13 @@ export type KeptRead = {
 export type KeptInterview = {
   ref: string;
   created_at?: string;
-  payload: { readKey: string; askedIds: string[]; turns: Turn[]; endedAt: string; role?: string; company?: string | null; _stamp?: Stamp };
+  payload: { readKey: string; askedIds: string[]; turns: Turn[]; endedAt: string; role?: string; company?: string | null; conversationId?: string | null; _stamp?: Stamp };
 };
 export type CallCaption = { role: "user" | "agent"; text: string; at: number; afterText?: number; afterVoice?: number };
 export type KeptCall = {
   ref: string;
   created_at?: string;
-  payload: { mode: string; captions: CallCaption[]; interviewEndedAt?: string; readKey?: string; _stamp?: Stamp };
+  payload: { mode: string; captions: CallCaption[]; interviewEndedAt?: string; readKey?: string; conversationId?: string | null; _stamp?: Stamp };
 };
 
 export type Kept = {

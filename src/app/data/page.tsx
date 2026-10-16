@@ -5,6 +5,7 @@ import { PRODUCT } from "@/config/product";
 import { listReads, deleteAllReads } from "@/lib/store/db";
 import { listPasskeys } from "@/lib/store/passkeys";
 import { countKept, deleteKept, keepsDataFor } from "@/lib/store/kept";
+import { OWNER_RETENTION_DAYS } from "@/lib/voice/ownerAgent";
 import { Passkeys } from "./Passkeys";
 
 /**
@@ -107,6 +108,9 @@ export default async function DataPage() {
             posting text), interviews, debriefs and call transcripts are kept
             here for evaluation: {kept.read} reads, {kept.interview} interviews,{" "}
             {kept.debrief} debriefs, {kept.call} calls, {kept.label} sets of your own scores.
+            Your calls also run on agents ElevenLabs keeps for{" "}
+            {OWNER_RETENTION_DAYS} days to evaluate them; deleting here does not
+            delete their copy, which expires on its own.
           </p>
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <a

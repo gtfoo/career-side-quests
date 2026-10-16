@@ -41,6 +41,10 @@ export function useCallLog() {
   // passed to them, and the silences since.
   const firstVoice = useRef<number | null>(null);
   const gaps = useRef<number[]>([]);
+  // ElevenLabs' id for this call. Kept with owner-mode records so /admin can
+  // fetch the call's evaluation; the owner's agents retain conversations, and
+  // everyone else's are zero-retention, where the id leads nowhere.
+  const conversation = useRef<string | null>(null);
 
   const now = () => (t0.current === null ? 0 : (performance.now() - t0.current) / 1000);
 
@@ -61,7 +65,8 @@ export function useCallLog() {
   }, []);
 
   const handlers = {
-    onConnect: () => {
+    onConnect: ({ conversationId }: { conversationId: string }) => {
+      conversation.current = conversationId;
       t0.current = performance.now();
       floorAt.current = null;
       userAt.current = speakAt.current = voiceAt.current = null;
@@ -115,7 +120,7 @@ export function useCallLog() {
     latest.current = captions;
   }, [captions]);
 
-  return { captions, latest, handlers, heard };
+  return { captions, latest, handlers, heard, conversation };
 }
 
 /**

@@ -68,7 +68,8 @@ import * as runs from "../src/lib/store/evalRuns";
 import { stamp, transcriptText, turnsText } from "../src/lib/voice/timing";
 import { COACH_CLOCK, INTERVIEW_CLOCK } from "../src/app/voice/CallClock";
 import { coachBrief, debriefBrief, decisiveGaps, fence, interviewPlan } from "../src/lib/voice/brief";
-import { agentLlmSafe, voiceStatus } from "../src/lib/voice/gate";
+import { agentId, agentLlmSafe, voiceStatus } from "../src/lib/voice/gate";
+import { OWNER_RETENTION_DAYS, labOf, ownerVariant, type Analysis } from "../src/lib/voice/ownerAgent";
 import { cleanCaption } from "../src/lib/voice/captions";
 import { applyEdits, checkEdit, cvOnly, locate, spokenNumbers, toMarkdown, type CvEdit } from "../src/lib/voice/cvEdit";
 import { mayTrainOnInput } from "../src/lib/llm";
@@ -1466,6 +1467,38 @@ function voiceTests() {
       ok(`${f}: never hangs up on silence`, t.silence_end_call_timeout === -1);
     }
 
+    // The owner's copies: evaluated by ElevenLabs, so they keep the transcript
+    // for a short while — and nothing else about them may differ.
+    for (const f of files) {
+      const base = JSON.parse(readFileSync(join("agents", `${f}.json`), "utf8"));
+      const analysis = JSON.parse(readFileSync(join("agents", "evaluation", `${f}.json`), "utf8")) as Analysis;
+      const o = ownerVariant(base, analysis);
+      ok(`${f} (owner): keeps the transcript ${OWNER_RETENTION_DAYS} days, no longer`,
+        o.platform_settings.privacy.zero_retention_mode === false && o.platform_settings.privacy.retention_days === OWNER_RETENTION_DAYS);
+      ok(`${f} (owner): retention is a short, positive number of days, never -1 (forever)`,
+        OWNER_RETENTION_DAYS > 0 && OWNER_RETENTION_DAYS <= 30);
+      ok(`${f} (owner): still records no audio`, o.platform_settings.privacy.record_voice === false);
+      ok(`${f} (owner): still private`, (o.platform_settings.auth as { enable_auth: boolean }).enable_auth === true);
+      check(`${f} (owner): same conversation config as the shared agent`,
+        JSON.stringify(o.conversation_config), JSON.stringify(base.conversation_config));
+      ok(`${f} (owner): the shared agent is left zero-retention`, base.platform_settings.privacy.zero_retention_mode === true);
+      ok(`${f} (owner): judge is cleared for personal data`, agentLlmSafe(analysis.analysis_llm));
+      ok(`${f} (owner): judge is from a different lab than the agent`,
+        labOf(analysis.analysis_llm) !== labOf(base.conversation_config.agent.prompt.llm));
+      const ids = analysis.evaluation.criteria.map((c) => c.id);
+      ok(`${f} (owner): criteria ids are unique and within ElevenLabs' 30`, new Set(ids).size === ids.length && ids.length <= 30);
+      ok(`${f} (owner): every criterion says what success means`,
+        analysis.evaluation.criteria.every((c) => /success/i.test(c.conversation_goal_prompt)));
+    }
+    {
+      const ids = JSON.parse(readFileSync(join("agents", "ids.json"), "utf8")) as Record<string, string>;
+      for (const a of ["coach", "hiring_manager"] as const) {
+        ok(`${a}: everyone else never gets the owner copy`, !ids[`${a}_owner`] || agentId(a) !== ids[`${a}_owner`]);
+        ok(`${a}: the owner gets the owner copy once it exists, else the zero-retention one`,
+          agentId(a, true) === (ids[`${a}_owner`] ?? agentId(a)));
+      }
+    }
+
     const tool = JSON.parse(readFileSync(join("agents", "tools", "focus_requirement.json"), "utf8"));
     // The tools are registered across the coach room and the shared CV-work hook.
     const room = ["CoachRoom.tsx", "useCvWork.tsx"]
@@ -1633,6 +1666,43 @@ function debriefTests() {
   });
   ok(`a reply under ${CONFIRMATION_WORDS} words agreeing with the interviewer caps at 1`, agree.findings[0]!.spokenLevel === 0 || agree.findings[0]!.spokenLevel === 1);
 
+  section("STAR-R parts are the candidate's own words, or missing");
+  {
+    const starTurns = numberTurns([
+      { role: "agent", text: "Tell me about a customer you worked with closely.", t: 30 },
+      { role: "user", text: "At PayCo, um, Alipay was about to churn. I ran weekly sessions with their engineers and moved them to direct LPM channels, which kept the account. Looking back I'd have brought in their finance team earlier.", t: 35 },
+    ]);
+    const sv = validateDebrief({
+      target: t, cvMatches: cv, turns: starTurns, askedIds: ["R2", "R3"],
+      raw: [
+        {
+          requirementId: "R2", level: 3, turnId: "U1", missing: "",
+          quote: "I ran weekly sessions with their engineers and moved them to direct LPM channels",
+          star: {
+            situation: "At PayCo, Alipay was about to churn.",
+            task: "My goal was to save a $2M account", // never said
+            action: "I ran weekly sessions with their engineers",
+            result: "which kept the account",
+            reflection: "Looking back I'd have brought in their finance team earlier.",
+          },
+        },
+        // An assertion has no example, so no STAR-R, whatever the model sends.
+        {
+          requirementId: "R3", level: 1, turnId: "U1", missing: "",
+          quote: "moved them to direct LPM channels",
+          star: { situation: null, task: null, action: "moved them to direct LPM channels", result: null, reflection: null },
+        },
+      ],
+    });
+    const s2 = sv.findings.find((f) => f.requirementId === "R2")!;
+    check("a part they said is kept, fillers and all", s2.star?.situation, "At PayCo, Alipay was about to churn.");
+    check("a part they never said is removed", s2.star?.task, null);
+    ok("and that is flagged", sv.flags.some((f) => /STAR-R task/.test(f)));
+    ok("reflection is a part like any other", s2.star?.reflection?.startsWith("Looking back") === true);
+    check("STAR-R does not move the level", s2.spokenLevel, 3);
+    check("an answer with no example has no STAR-R", sv.findings.find((f) => f.requirementId === "R3")!.star, undefined);
+  }
+
   section("a spoken quote is matched through the noise of speech, never past it");
   const said = "So, uh, I guess in the past few years, I've been doing, um, I'll say the end-to-end client-facing technical role. Socurrently, um, I'm working as a sales engineer at Visa. Sorry, c- c- c- c- can, can we try this again? the, the, the, the sales team.";
   ok("words the recogniser glued together still match", isSpokenGrounded("So currently I'm working as a sales engineer at Visa", said));
@@ -1795,6 +1865,25 @@ function debriefTests() {
   ok("and cannot close its own fence", !/<\/transcript>/.test(db.transcript));
   ok("the opening leads with the undersold point", /undersold/.test(db.opening));
   ok("the coach is given the delivery counts", /DELIVERY \(counted, not judged\)/.test(db.debrief) || !delivery(hostile).answers.length);
+  {
+    const withStar = {
+      ...debrief,
+      findings: debrief.findings.map((f) =>
+        f.requirementId === "R2"
+          ? { ...f, star: { situation: "Alipay was about to churn", task: null, action: "I ran weekly sessions", result: "which kept the account", reflection: null } }
+          : f,
+      ),
+    };
+    const sb = debriefBrief(read, withStar, turns).debrief;
+    ok("the coach sees each example's STAR-R parts in their words", /STAR-R of their example: situation "Alipay was about to churn"/.test(sb));
+    ok("and which parts were missing, reflection included", /task MISSING/.test(sb) && /reflection MISSING/.test(sb));
+    ok("an example without STAR-R gets no line", (sb.match(/STAR-R of their example/g) ?? []).length === 1);
+  }
+  {
+    const coachPrompt = JSON.parse(readFileSync(join("agents", "coach.json"), "utf8")).conversation_config.agent.prompt.prompt as string;
+    ok("the coach reviews examples with STAR-R, Reflection included", /Review every example with STAR-R/.test(coachPrompt) && /Reflection \(what they learned/.test(coachPrompt));
+    ok("and asks for the learning rather than supplying it", /Never supply their learning for them/.test(coachPrompt));
+  }
 
   // ElevenLabs fills every {{name}} in an agent's prompt from the call's
   // variables, so a name the brief does not send breaks the call.

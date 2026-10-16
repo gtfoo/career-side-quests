@@ -34,9 +34,17 @@ export function agentLlmSafe(llm: string): boolean {
   return /^(claude-|gpt-)/.test(llm) && !llm.startsWith("gpt-oss");
 }
 
-/** Agent ids written by `npm run push-agents`, overridable by env. */
-export function agentId(agent: VoiceAgent): string | null {
-  const ids = pushed as Partial<Record<VoiceAgent, string>>;
+/**
+ * Agent ids written by `npm run push-agents`, overridable by env.
+ *
+ * `owner` picks the owner's copy, which ElevenLabs evaluates and keeps for
+ * OWNER_RETENTION_DAYS (src/lib/voice/ownerAgent.ts). Only an account on the
+ * KEEP_DATA_FOR allowlist may ask for it. If no owner copy has been pushed,
+ * the zero-retention agent is used — the direction that keeps less.
+ */
+export function agentId(agent: VoiceAgent, owner = false): string | null {
+  const ids = pushed as unknown as Partial<Record<string, string>>;
+  if (owner && ids[`${agent}_owner`]) return ids[`${agent}_owner`]!;
   return process.env[AGENT_ENV[agent]] || ids[agent] || null;
 }
 

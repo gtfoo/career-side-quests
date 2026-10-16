@@ -4,6 +4,7 @@ import { agentId, voiceStatus } from "@/lib/voice/gate";
 import { coachBrief, debriefBrief, interviewPlan, type ReadForVoice } from "@/lib/voice/brief";
 import { numberTurns, type Debrief, type Turn } from "@/lib/pipeline/debrief";
 import { conversationToken } from "@/lib/voice/elevenlabs";
+import { keepsDataFor } from "@/lib/store/kept";
 
 /**
  * Start a voice call: mint a conversation token for one private agent, and
@@ -31,6 +32,10 @@ export async function POST(request: Request) {
   // Per account rather than per IP: each call is billed by the minute.
   const rate = check(`voice:${user.id}`, LIMITS.voice);
   if (!rate.ok) return tooMany(rate, "calls");
+  // The owner's calls go to agents that ElevenLabs keeps and evaluates; every
+  // other account's go to the zero-retention ones. Keyed on the allowlist,
+  // never on "signed in", like owner mode itself.
+  const owner = keepsDataFor(user.email);
 
   let body: { kind?: string; read?: ReadForVoice; debrief?: Debrief; turns?: Turn[] };
   try {
@@ -48,7 +53,7 @@ export async function POST(request: Request) {
 
   try {
     if (body.kind === "coach") {
-      const { token } = await conversationToken(agentId("coach")!);
+      const { token } = await conversationToken(agentId("coach", owner)!);
       return Response.json({ ok: true, conversationToken: token, dynamicVariables: coachBrief(read) });
     }
     if (body.kind === "debrief") {
@@ -66,7 +71,7 @@ export async function POST(request: Request) {
       end: Number.isFinite(t?.end) ? t.end : undefined,
         })),
       );
-      const { token } = await conversationToken(agentId("coach")!);
+      const { token } = await conversationToken(agentId("coach", owner)!);
       return Response.json({
         ok: true,
         conversationToken: token,
@@ -75,7 +80,7 @@ export async function POST(request: Request) {
     }
     if (body.kind === "interview") {
       const plan = interviewPlan(read);
-      const { token } = await conversationToken(agentId("hiring_manager")!);
+      const { token } = await conversationToken(agentId("hiring_manager", owner)!);
       return Response.json({
         ok: true,
         conversationToken: token,

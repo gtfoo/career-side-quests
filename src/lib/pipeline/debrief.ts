@@ -73,6 +73,23 @@ export function numberTurns(
     }));
 }
 
+/**
+ * STAR-R: the shape of a strong example answer, plus Reflection (owner,
+ * 2026-10-17) — what the candidate learned or would do differently, so an
+ * answer shows judgement and not only an outcome. Reviewed per example, never
+ * scored: the level ladder above stays the measure of evidence.
+ */
+export const STAR_PARTS = ["situation", "task", "action", "result", "reflection"] as const;
+export type StarPart = (typeof STAR_PARTS)[number];
+/** Each part: the candidate's own words for it, or null when they never said it. */
+export type Star = Record<StarPart, string | null>;
+
+const starQuote = (part: string) =>
+  z
+    .string()
+    .nullable()
+    .describe(`The candidate's own words that give the ${part} of this example, at most about 25 words, copied as said; null if they never said it`);
+
 export const SpokenFinding = z.object({
   requirementId: z.string(),
   level: Level,
@@ -84,6 +101,16 @@ export const SpokenFinding = z.object({
   missing: z
     .string()
     .describe("What a stronger answer would have included, addressed to the candidate"),
+  star: z
+    .object({
+      situation: starQuote("situation (the context)"),
+      task: starQuote("task (their goal or responsibility in it)"),
+      action: starQuote("action (what THEY personally did)"),
+      result: starQuote("result (the outcome)"),
+      reflection: starQuote("reflection (what they learned, or would do differently)"),
+    })
+    .nullable()
+    .describe("The STAR-R parts of the example they gave for this requirement; null if they gave no example"),
 });
 export type SpokenFinding = z.infer<typeof SpokenFinding>;
 
@@ -108,6 +135,12 @@ export type ValidatedFinding = {
   cvQuote: string | null;
   /** True when that quote is something said in a coach call, not CV text. */
   cvQuoteSaid?: boolean;
+  /**
+   * The example's STAR-R parts, each checked against the candidate's own
+   * words. Only for an answer that described something (level 2 or 3);
+   * absent on debriefs scored before it existed.
+   */
+  star?: Star;
 };
 
 export type Debrief = {
@@ -138,7 +171,8 @@ export function compare(cvLevel: number, spokenLevel: number, covered: boolean):
 }
 
 export function validateDebrief(args: {
-  raw: SpokenFinding[];
+  /** The model's findings; `star` may be absent (older callers, fixtures). */
+  raw: Array<Omit<SpokenFinding, "star"> & { star?: SpokenFinding["star"] }>;
   turns: Turn[];
   askedIds: string[];
   target: JobTarget;
@@ -152,7 +186,7 @@ export function validateDebrief(args: {
   const reqById = new Map(target.requirements.map((r) => [r.id, r]));
   const cvById = new Map(cvMatches.map((m) => [m.requirementId, m]));
 
-  const firstById = new Map<string, SpokenFinding>();
+  const firstById = new Map<string, (typeof args.raw)[number]>();
   for (const f of args.raw) {
     if (!askedIds.includes(f.requirementId)) {
       flags.push(`${f.requirementId}: not in the interview plan, ignored`);
@@ -218,6 +252,25 @@ export function validateDebrief(args: {
         level = 1;
       }
 
+      // STAR-R parts are quotes too, so they get the same check: a part the
+      // candidate never said is removed, never shown as said.
+      let star: Star | undefined;
+      if (level >= 2 && f.star) {
+        star = Object.fromEntries(
+          STAR_PARTS.map((part) => {
+            const q = f.star![part]?.trim() || null;
+            if (q && !isSpokenGrounded(q, userText)) {
+              flags.push(`${id}: STAR-R ${part} is not in anything the candidate said, removed — "${q.slice(0, 100)}"`);
+              return [part, null];
+            }
+            return [part, q];
+          }),
+        ) as Star;
+        if (level === 3 && (!star.action || !star.result)) {
+          flags.push(`${id}: level 3 without a quoted ${!star.action ? "action" : "result"} — check the level`);
+        }
+      }
+
       return {
         requirementId: id,
         requirement: req.text,
@@ -231,6 +284,7 @@ export function validateDebrief(args: {
         comparison: compare(cvLevel, level, true),
         cvQuote,
         cvQuoteSaid,
+        ...(star ? { star } : {}),
       };
     });
 
