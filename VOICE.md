@@ -123,10 +123,18 @@ what reaches the screen**:
 
 ## Privacy
 
-- **The server stores nothing personal.** The read, the CV, edits, noted
-  statements, the interview transcript and the debrief all live in the
-  browser's local storage. The server sees the CV and transcript only for the
-  request that needs them, and keeps none of it.
+- **The server stores nothing personal, except in owner mode.** For everyone
+  else, the read, the CV, edits, noted statements, the interview transcript
+  and the debrief all live in the browser's local storage. The server sees
+  the CV and transcript only for the request that needs them, and keeps none
+  of it.
+- **Owner mode** (2026-10-16). The owner's account, and only accounts listed
+  in `KEEP_DATA_FOR`, keeps reads with their CV and posting text, interviews,
+  debriefs and call transcripts on the server. This is what the evals are
+  built from. Sign-in is open to anyone, so the allowlist is what makes "only
+  me" true rather than assumed. The account page shows what is kept, and
+  offers a download and a delete. **Opening the app to the public needs a
+  review of this first** (see `TASKS.md`).
 - **ElevenLabs keeps nothing either.** Every agent runs in zero-retention
   mode with voice recording off. Agents are private (signed conversation
   tokens), and calls require sign-in. There is no webhook: the browser already

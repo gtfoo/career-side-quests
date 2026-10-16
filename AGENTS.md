@@ -13,6 +13,15 @@ still applies unless a section here says otherwise. Decisions made for the fork:
   is a 302 to it, not sub-path serving. CI's `deploy` job runs after the checks
   pass on `main`, and skips with a notice until `DROPLET_SSH_KEY` is set.
   `scripts/deploy.sh` defaults now name this app, not the parent.
+- **Owner mode is the one exception to the rule below** (owner, 2026-10-16).
+  Accounts listed in `KEEP_DATA_FOR` (env, comma-separated emails) have their
+  reads (CV and posting text included), interviews, debriefs and call
+  transcripts kept server-side in the `kept` table (`src/lib/store/kept.ts`),
+  for evals and history. Sign-in is open to anyone, so never key this on
+  "signed in" — only on the allowlist. The page copy changes for those
+  accounts, because "nothing is kept" would be false for them. **Before
+  opening the app to the public, this must be reviewed** — the open task in
+  `TASKS.md` lists what.
 - **Nothing personal is stored on the server.** The read already lives in the
   browser (`src/lib/store/local.ts`); voice features follow that. The one
   exception the owner approved: statements the user *explicitly ticks* after a

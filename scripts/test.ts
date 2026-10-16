@@ -59,6 +59,7 @@ import { finishAssessment } from "../src/lib/pipeline/assess";
 import { readEvents } from "../src/lib/readStream";
 import { CONFIRMATION_WORDS, answerDelivery, compare, delivery, numberTurns, practiseOrder, validateDebrief } from "../src/lib/pipeline/debrief";
 import { isSpokenGrounded } from "../src/lib/pipeline/validate";
+import * as kept from "../src/lib/store/kept";
 import { stamp, transcriptText, turnsText } from "../src/lib/voice/timing";
 import { coachBrief, debriefBrief, decisiveGaps, fence, interviewPlan } from "../src/lib/voice/brief";
 import { agentLlmSafe, voiceStatus } from "../src/lib/voice/gate";
@@ -683,6 +684,40 @@ section("the timing report distinguishes overlap from speed");
   l2.record(call("match", 5000, true));
   check("retry time is attributed as waste", l2.totals().wastedMs, 5000);
   ok("and shown", l2.report("x").includes("wasted time"));
+}
+
+section("owner mode keeps data only for the allowlist");
+
+{
+  const tmp3 = join(tmpdir(), `csq-kept-${Date.now()}.db`);
+  db._resetForTests(tmp3);
+  const conn = db.getDb();
+  const now = new Date().toISOString();
+  for (const [id, email] of [["owner", "Owner@Example.com"], ["stranger", "s@example.com"]] as const) {
+    conn.prepare(`INSERT INTO users (id, email, name, image, created_at, last_seen_at) VALUES (?, ?, NULL, NULL, ?, ?)`).run(id, email, now, now);
+  }
+  const before = process.env.KEEP_DATA_FOR;
+  process.env.KEEP_DATA_FOR = " owner@example.com , other@example.com";
+  ok("an allowlisted email keeps data, ignoring case and spaces", kept.keepsDataFor("Owner@Example.com"));
+  ok("anyone else does not", !kept.keepsDataFor("s@example.com"));
+  ok("nor does a missing email", !kept.keepsDataFor(null) && !kept.keepsDataFor(""));
+  process.env.KEEP_DATA_FOR = "";
+  ok("and with no allowlist, nobody does", !kept.keepsDataFor("owner@example.com"));
+  delete process.env.KEEP_DATA_FOR;
+  ok("including when it is unset", !kept.keepsDataFor("owner@example.com"));
+  if (before !== undefined) process.env.KEEP_DATA_FOR = before;
+
+  kept.putKept("owner", "interview", "2026-10-15T01:00", { turns: [1] });
+  kept.putKept("owner", "interview", "2026-10-15T01:00", { turns: [1, 2] });
+  kept.putKept("owner", "read", "r1", { cv: "text" });
+  check("the same record sent twice is replaced, not duplicated", kept.listKept("owner").length, 2);
+  check("and holds the latest payload", (kept.listKept("owner").find((r) => r.kind === "interview")!.payload as { turns: number[] }).turns, [1, 2]);
+  check("counts by kind", kept.countKept("owner"), { read: 1, interview: 1, debrief: 0, call: 0 });
+  check("another account sees none of it", kept.listKept("stranger").length, 0);
+  check("delete removes everything kept", kept.deleteKept("owner"), 2);
+  kept.putKept("owner", "read", "r2", {});
+  conn.prepare(`DELETE FROM users WHERE id = 'owner'`).run();
+  check("and deleting the account removes it too", conn.prepare(`SELECT COUNT(*) AS n FROM kept`).get(), { n: 0 });
 }
 
 section("passkeys are scoped to their owner");

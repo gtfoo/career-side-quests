@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ConversationProvider, useConversationControls } from "@elevenlabs/react";
 import * as local from "@/lib/store/local";
+import { keep } from "@/lib/keep";
 import type { ReadResult } from "../ReadScreen";
 import { numberTurns } from "@/lib/pipeline/debrief";
 import { Orb } from "../voice/Orb";
@@ -67,7 +68,9 @@ export function InterviewRoom({ signedIn }: { signedIn: boolean }) {
       return;
     }
     const endedAt = new Date().toISOString();
-    local.save({ interview: { readKey: local.readKeyOf(read), askedIds: ids, turns, endedAt } });
+    const interview = { readKey: local.readKeyOf(read), askedIds: ids, turns, endedAt };
+    local.save({ interview });
+    keep("interview", endedAt, { ...interview, role: read.target.title, company: read.target.company });
     window.location.assign("/debrief");
   }
 

@@ -1,8 +1,14 @@
 import { PRODUCT } from "@/config/product";
 import { AccountLink } from "./AccountLink";
 import { StartForm } from "./StartForm";
+import { connection } from "next/server";
+import { currentUser } from "@/auth";
+import { keepsDataFor } from "@/lib/store/kept";
 
-export default function Home() {
+export default async function Home() {
+  // Per request: whether this reader's data is kept depends on who they are.
+  await connection();
+  const keeping = keepsDataFor((await currentUser())?.email);
   return (
     <main className="mx-auto max-w-[1000px] px-6 pb-24">
       <header className="flex items-center justify-between gap-4 py-5">
@@ -11,7 +17,7 @@ export default function Home() {
         </span>
         <span className="flex items-center gap-5">
           <span className="font-mono text-[10px] uppercase tracking-[0.15em] text-[var(--color-faint)]">
-            Nothing is kept on our server
+            {keeping ? "Owner mode: kept on the server for your account" : "Nothing is kept on our server"}
           </span>
           <AccountLink />
         </span>
@@ -27,7 +33,7 @@ export default function Home() {
         </p>
       </div>
 
-      <StartForm />
+      <StartForm keeping={keeping} />
     </main>
   );
 }

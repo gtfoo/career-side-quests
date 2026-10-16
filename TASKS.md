@@ -14,6 +14,20 @@ date.
 
 ## Open
 
+- [ ] **Review owner-mode data storage before this app is opened to anyone
+      else.** Since 2026-10-16, accounts in `KEEP_DATA_FOR` have their CV,
+      posting, reads, interview and call transcripts stored server-side
+      (`src/lib/store/kept.ts`, table `kept`). It is safe today only because the
+      owner is the only allowlisted account and the repo is private. Before
+      anyone else could be allowlisted, or storage becomes the default, review:
+      consent at the point of upload, not a footnote; a retention limit (reads
+      expire at 180 days, `kept` rows never do); the export and delete path;
+      whether the droplet's backups now hold CVs; ElevenLabs and model-provider
+      terms for stored transcripts; and whether the repo going public would
+      expose any eval data committed to it (keep eval data out of git either
+      way).
+      `from: owner · 2026-10-16, "make a note because if i open this up to the public"`
+
 - [ ] **Run the first real mock interview and debrief, and read the flags.**
       Shipped 2026-10-15 without a live call: the debrief's validator is tested
       on fixtures, but nobody has yet checked how often a real transcript's

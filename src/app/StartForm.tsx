@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import * as local from "@/lib/store/local";
+import { keep } from "@/lib/keep";
 import type { ReadMode } from "@/lib/pipeline/assess";
 import { readEvents } from "@/lib/readStream";
 import type { JobTarget, RequirementMatch } from "@/lib/schema";
@@ -93,7 +94,7 @@ const LINK_FIELDS = [
   { key: "other", label: "Anything else", placeholder: "A talk, a paper, a product" },
 ] as const;
 
-export function StartForm() {
+export function StartForm({ keeping = false }: { keeping?: boolean }) {
   const [mode, setMode] = useState<TargetMode>("posting");
   const [url, setUrl] = useState("");
   const [pasted, setPasted] = useState("");
@@ -277,11 +278,18 @@ export function StartForm() {
             p ? { ...p, matches: [...p.matches, e.match] } : p,
           );
         } else if (e.type === "done") {
-          setResult(
-            recheck
-              ? { ...(e.result as ReadResult), previous: recheck.previous, spoken: recheck.spoken }
-              : (e.result as ReadResult),
-          );
+          const done = recheck
+            ? { ...(e.result as ReadResult), previous: recheck.previous, spoken: recheck.spoken }
+            : (e.result as ReadResult);
+          setResult(done);
+          // Owner mode only (the server ignores everyone else): every read,
+          // re-checks included, with the exact CV and posting it scored.
+          keep("read", `${local.readKeyOf(done)}|${new Date().toISOString()}`, {
+            result: done,
+            docs: docs.map((d) => ({ filename: d.filename, text: d.text })),
+            snapshot,
+            notes,
+          });
         } else if (e.type === "error") {
           setReadErr(e.message);
         }
@@ -539,7 +547,14 @@ export function StartForm() {
               Before you upload
             </span>
             <p className="text-[13px] leading-relaxed">
-              {canStore ? (
+              {keeping ? (
+                <>
+                  <strong>Owner mode.</strong> Your CV, the posting, each read,
+                  interview and call transcript are kept on the server for your
+                  account, so you can evaluate and come back to them. Download or
+                  delete them on your account page.
+                </>
+              ) : canStore ? (
                 <>
                   Your CV is read in your browser and kept{" "}
                   <strong>on this device only</strong>
@@ -812,7 +827,9 @@ export function StartForm() {
           </button>
           <small className="font-mono text-[11px] text-[var(--color-faint)]">
             {ready
-              ? "Nothing is kept on our server after the read"
+              ? keeping
+                ? "Owner mode: this read, with your CV, is kept for your account"
+                : "Nothing is kept on our server after the read"
               : "Add a target and at least one document to continue"}
           </small>
         </div>

@@ -99,6 +99,19 @@ export function getDb(): Database.Database {
     );
     CREATE INDEX IF NOT EXISTS reads_by_user ON reads(user_id, created_at DESC);
 
+    -- Owner-mode records (src/lib/store/kept.ts): reads with their CV text,
+    -- interview transcripts, debriefs, call transcripts. Only ever written
+    -- for an account listed in KEEP_DATA_FOR. One row per (user, kind, ref),
+    -- so re-sending the same record replaces it.
+    CREATE TABLE IF NOT EXISTS kept (
+      user_id      TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kind         TEXT NOT NULL,
+      ref          TEXT NOT NULL,
+      created_at   TEXT NOT NULL,
+      payload_json TEXT NOT NULL,
+      PRIMARY KEY (user_id, kind, ref)
+    );
+
     CREATE TABLE IF NOT EXISTS quest_progress (
       read_id      TEXT NOT NULL REFERENCES reads(id) ON DELETE CASCADE,
       milestone_id TEXT NOT NULL,

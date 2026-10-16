@@ -8,6 +8,7 @@ import {
   useConversationControls,
 } from "@elevenlabs/react";
 import * as local from "@/lib/store/local";
+import { keep } from "@/lib/keep";
 import { Track, type ReadResult } from "../ReadScreen";
 import { clock, delivery, LONG_ANSWER_SECONDS, type Debrief, type Delivery, type ValidatedFinding } from "@/lib/pipeline/debrief";
 import { CvPanel } from "../coach/CvPanel";
@@ -54,7 +55,16 @@ export function DebriefView({ signedIn }: { signedIn: boolean }) {
   }
 
   return (
-    <ConversationProvider {...log.handlers}>
+    <ConversationProvider
+      {...log.handlers}
+      onDisconnect={() =>
+        keep("call", `review|${new Date().toISOString()}`, {
+          mode: "debrief",
+          interviewEndedAt: state.interview!.endedAt,
+          captions: log.latest.current,
+        })
+      }
+    >
       <VoiceClock heard={log.heard} />
       <View read={state.read} interview={state.interview} captions={log.captions} signedIn={signedIn} />
     </ConversationProvider>
@@ -139,6 +149,7 @@ function View({
       }
       setDebrief(data.debrief);
       local.save({ debrief: { endedAt: interview.endedAt, result: data.debrief } });
+      keep("debrief", interview.endedAt, data.debrief);
     } catch {
       setErr("Could not reach the server. Check your connection and try again.");
     } finally {

@@ -8,6 +8,7 @@ import {
   useConversationControls,
 } from "@elevenlabs/react";
 import * as local from "@/lib/store/local";
+import { keep } from "@/lib/keep";
 import { Track, type ReadResult } from "../ReadScreen";
 import { CvPanel } from "./CvPanel";
 import { KeepTray, useCvWork } from "./useCvWork";
@@ -50,7 +51,16 @@ export function CoachRoom({ signedIn }: { signedIn: boolean }) {
   }
 
   return (
-    <ConversationProvider {...log.handlers}>
+    <ConversationProvider
+      {...log.handlers}
+      onDisconnect={() =>
+        keep("call", `coach|${new Date().toISOString()}`, {
+          mode: read.previous ? "followup" : "walkthrough",
+          readKey: local.readKeyOf(read),
+          captions: log.latest.current,
+        })
+      }
+    >
       <VoiceClock heard={log.heard} />
       <Room read={read} captions={log.captions} signedIn={signedIn} />
     </ConversationProvider>
