@@ -1769,7 +1769,7 @@ function debriefTests() {
   // ElevenLabs fills every {{name}} in an agent's prompt from the call's
   // variables, so a name the brief does not send breaks the call.
   const coachCfg = JSON.parse(readFileSync(join("agents", "coach.json"), "utf8"));
-  const named = [...new Set(JSON.stringify(coachCfg.conversation_config.agent).match(/\{\{\w+\}\}/g) ?? [])].map((x) => x.slice(2, -2));
+  const named = [...new Set(JSON.stringify(coachCfg.conversation_config.agent).match(/\{\{\w+\}\}/g) ?? [])].map((x) => x.slice(2, -2)).filter((n) => !n.startsWith("system__")); // system__ variables are filled by ElevenLabs
   ok("the walkthrough sends every variable the coach prompt names", named.every((n) => n in coachBrief(read)));
   ok("and so does the debrief", named.every((n) => n in db));
 
@@ -1781,8 +1781,10 @@ function debriefTests() {
   ok("and still sends every variable", named.every((n) => n in again));
   check("a first read is still the walkthrough", coachBrief(read).mode, "walkthrough");
   const hmCfg = JSON.parse(readFileSync(join("agents", "hiring-manager.json"), "utf8"));
-  const hmNamed = [...new Set(JSON.stringify(hmCfg.conversation_config.agent).match(/\{\{\w+\}\}/g) ?? [])].map((x) => x.slice(2, -2));
+  const hmNamed = [...new Set(JSON.stringify(hmCfg.conversation_config.agent).match(/\{\{\w+\}\}/g) ?? [])].map((x) => x.slice(2, -2)).filter((n) => !n.startsWith("system__")); // system__ variables are filled by ElevenLabs
   ok("and the interview sends every variable the hiring manager names", hmNamed.every((n) => n in interviewPlan(read).dynamicVariables));
+  ok("the interviewer can see the call clock, so it paces itself instead of being cut off", JSON.stringify(hmCfg).includes("{{system__call_duration_secs}}"));
+  ok("and the clock it is told about matches the real cut-off", hmCfg.conversation_config.conversation.max_duration_seconds === 1800 && /cut off at 30/.test(hmCfg.conversation_config.agent.prompt.prompt));
 }
 
 async function evalRunTests() {
