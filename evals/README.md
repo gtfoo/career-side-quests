@@ -18,6 +18,32 @@ because they quote the CV.
 | **3a. Agent behaviour**: `npm run agent-tests -- --push`, then `-- --run [--repeat 5]` | Does Sarah keep the interview rules? Does the coach judge retries honestly and stay inside the number rules? | ElevenLabs Agent Testing, on a **fictional** candidate (`agents/tests/fixtures.json`). Simulations are judged by GPT-5, a different lab from the Claude agents | Billed in ElevenLabs credits per run (`--push` is free) |
 | **3b. Real calls**: `npm run eval:calls` | Did the agents break a rule on a real call? What is the reply latency? | Literal patterns (`src/lib/evals/callRules.ts`); a hit is a lead to check | None |
 
+## The admin page
+
+`/admin` on the live site, open only to the owner allowlist, runs all of
+this against the database directly. No export is needed.
+
+- **Free evals run on every load.** That covers the debrief against your
+  scores, the rule-check leads, reply latency and delivery, per session and
+  across sessions. They are plain code over stored records, so they are always
+  current and nothing is stored.
+- **Results are grouped by build.** Each stored record is stamped with the
+  commit that produced it and a fingerprint of each agent config. A prompt
+  change therefore shows up as a step in the "By version" table.
+- **Paid evals run when you click.** Eval 1, eval 2 re-scoring, the agent
+  tests and the per-session **AI review** each run in the background on the
+  server. Their reports are kept in the `eval_runs` table and shown on the
+  page. A run cut off by a deploy is reported as interrupted.
+- **The AI review** reads one session: transcripts with timings, the debrief,
+  your scores and the rule leads. It recommends concrete changes to the
+  interviewer, the coach, the debrief scoring, the read or the product. Each
+  recommendation is backed by quoted lines, and code checks every quote
+  against the transcript; a recommendation with no real quote is dropped. It
+  runs on OpenAI, a different lab from the Claude agents.
+
+The scripts below run the same code (`src/lib/evals/`) from a command line,
+on an export.
+
 ## Reading the numbers
 
 - **Bias** is the mean of candidate minus reference, in levels (0–3). Above 0

@@ -1,4 +1,5 @@
 import { currentUser } from "@/auth";
+import { stamp } from "@/lib/evals/version";
 import { KEPT_KINDS, KEPT_MAX_BYTES, deleteKept, keepsDataFor, listKept, putKept, type KeptKind } from "@/lib/store/kept";
 
 /**
@@ -47,7 +48,13 @@ export async function POST(request: Request) {
   if (!KEPT_KINDS.includes(body.kind as KeptKind) || typeof body.ref !== "string" || !body.ref || body.payload === undefined) {
     return Response.json({ ok: false, message: "expected { kind, ref, payload }" }, { status: 400 });
   }
-  putKept(user.id, body.kind as KeptKind, body.ref.slice(0, 200), body.payload);
+  // Stamped here, not by the client: which build and agent configs produced
+  // this record is what lets an eval attribute a change to a prompt.
+  const payload =
+    body.payload && typeof body.payload === "object" && !Array.isArray(body.payload)
+      ? { ...(body.payload as object), _stamp: stamp() }
+      : body.payload;
+  putKept(user.id, body.kind as KeptKind, body.ref.slice(0, 200), payload);
   return Response.json({ ok: true, kept: true });
 }
 

@@ -112,6 +112,22 @@ export function getDb(): Database.Database {
       PRIMARY KEY (user_id, kind, ref)
     );
 
+    -- Eval runs started from the admin page (src/lib/store/evalRuns.ts): the
+    -- ones that cost money, so each is a deliberate click, kept with its
+    -- report. Free evals are computed on the fly and never stored.
+    CREATE TABLE IF NOT EXISTS eval_runs (
+      id           TEXT PRIMARY KEY,
+      user_id      TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kind         TEXT NOT NULL,
+      target       TEXT,
+      status       TEXT NOT NULL,
+      created_at   TEXT NOT NULL,
+      finished_at  TEXT,
+      result_json  TEXT,
+      error        TEXT
+    );
+    CREATE INDEX IF NOT EXISTS eval_runs_by_user ON eval_runs(user_id, created_at DESC);
+
     CREATE TABLE IF NOT EXISTS quest_progress (
       read_id      TEXT NOT NULL REFERENCES reads(id) ON DELETE CASCADE,
       milestone_id TEXT NOT NULL,

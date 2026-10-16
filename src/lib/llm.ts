@@ -1,4 +1,5 @@
-import { anthropic } from "@ai-sdk/anthropic";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { createAnthropic } from "@ai-sdk/anthropic";
 import { google } from "@ai-sdk/google";
 import { openai } from "@ai-sdk/openai";
 import type { ProviderOptions } from "@ai-sdk/provider-utils";
@@ -44,7 +45,10 @@ export type Stage =
   | "quick_match"
   | "quick_auth"
   // The interview debrief (pipeline/debrief.ts): one pass over the transcript.
-  | "debrief";
+  | "debrief"
+  // An AI review of a stored practice session (src/lib/evals/review.ts):
+  // owner-only, triggered by a click on the admin page.
+  | "review";
 
 /**
  * Provider preference, most-preferred first. The first one with a key becomes
@@ -190,6 +194,7 @@ const STAGE_TIER: Record<Stage, "mechanical" | "judgement"> = {
   quick_match: "judgement",
   quick_auth: "mechanical",
   debrief: "judgement",
+  review: "judgement",
 };
 
 /** Cheapest first. Used only for mechanical stages. */
@@ -214,6 +219,7 @@ const STAGE_SEES_USER_DATA: Record<Stage, boolean> = {
   quick_match: true, // scores straight against the CV text
   quick_auth: true, // reads the CV for work-authorisation statements
   debrief: true, // the user's own words from the interview
+  review: true, // whole transcripts, CV and debrief
 };
 
 /**
@@ -283,6 +289,7 @@ const STAGE_EFFORT: Record<Stage, Effort> = {
   quick_match: "low",
   quick_auth: "low",
   debrief: "low",
+  review: "medium",
 };
 
 /**
@@ -323,7 +330,11 @@ function resolveModel(spec: string): LanguageModel {
 
   switch (provider) {
     case "anthropic":
-      return anthropic(id);
+      // Created per call, not once at import: the SDK reads ANTHROPIC_BASE_URL
+      // when the provider is created, and the eval scripts must be able to
+      // drop a Claude Code session's base URL before their first call
+      // (scripts/evals/load.ts, useEvalAnthropicKey).
+      return createAnthropic()(id);
     case "openai":
       return openai(id);
     case "google":
@@ -335,9 +346,22 @@ function resolveModel(spec: string): LanguageModel {
   }
 }
 
+/**
+ * Per-run model choices, for evals that run inside the live server. Setting
+ * MODEL_* in process.env there would change the model for every concurrent
+ * user's read; this scopes the choice to the calls made inside fn() and
+ * nothing else. The privacy filter below still applies to whatever it names.
+ */
+const scopedModels = new AsyncLocalStorage<Partial<Record<Stage, string>>>();
+
+export function withModels<T>(models: Partial<Record<Stage, string>>, fn: () => Promise<T>): Promise<T> {
+  return scopedModels.run(models, fn);
+}
+
 /** The ordered list of specs to try for a stage, most-preferred first. */
 export function resolveChain(stage: Stage): string[] {
   const raw =
+    scopedModels.getStore()?.[stage] ??
     process.env[envKey(stage)] ??
     process.env.MODEL_DEFAULT ??
     stageDefault(stage);

@@ -45,8 +45,9 @@ date.
       (`evals/README.md`). Needs: an owner-mode export with reads, interviews
       and the owner's own scores; `ANTHROPIC_API_KEY` wherever eval 1 runs;
       spend approval for evals 1 and 2 `--rescore`; and ElevenLabs credits for
-      `agent-tests --run`. Then put the headline numbers in `VOICE.md`
-      instead of "not measured".
+      `agent-tests --run`. All of it can now be run from `/admin` on the live
+      site, where the free evals compute themselves. Then put the headline
+      numbers in `VOICE.md` instead of "not measured".
       `from: this agent · evals built, not yet run`
 
 - [ ] **Set `AUTH_PASSKEYS=1` in the production env** —

@@ -62,6 +62,9 @@ import { isSpokenGrounded } from "../src/lib/pipeline/validate";
 import * as kept from "../src/lib/store/kept";
 import { agreement, humanDebrief, overlap } from "../src/lib/evals/metrics";
 import { checkCall, spread } from "../src/lib/evals/callRules";
+import { sessions as evalSessions, overview as evalOverview } from "../src/lib/evals/free";
+import { indexKept } from "../src/lib/evals/types";
+import * as runs from "../src/lib/store/evalRuns";
 import { stamp, transcriptText, turnsText } from "../src/lib/voice/timing";
 import { coachBrief, debriefBrief, decisiveGaps, fence, interviewPlan } from "../src/lib/voice/brief";
 import { agentLlmSafe, voiceStatus } from "../src/lib/voice/gate";
@@ -1717,6 +1720,30 @@ function debriefTests() {
   check("the candidate's own words are never checked", checkCall([{ role: "user", text: "Are you a citizen? That was a great answer." }], "interviewer").length, 0);
   check("latency spread", spread([1, 2, 3, 10]), { n: 4, median: 2.5, p90: 10, max: 10 });
 
+  section("the admin page's free evals group a practice round and score it");
+  const readKey = "2026-10-15T00:00:00Z|Test Role";
+  const kx = indexKept([
+    { kind: "read", ref: `${readKey}|2026-10-15T00:10:00Z`, created_at: "2026-10-15T00:10:00Z", payload: { result: { target: t, assessment: { matches: cv } }, docs: [], snapshot: null } },
+    { kind: "interview", ref: "2026-10-15T01:00:00Z", created_at: "2026-10-15T01:00:00Z", payload: { readKey, askedIds: ["R1", "R2", "R3", "R4"], turns: [...turns.slice(0, 2).map((x) => ({ ...x, afterText: 1.5 })), ...turns.slice(2)], endedAt: "2026-10-15T01:00:00Z", _stamp: { build: "abc123", agents: {}, at: "" } } },
+    { kind: "debrief", ref: "2026-10-15T01:00:00Z", created_at: "2026-10-15T01:01:00Z", payload: { findings: v.findings, practise: practiseOrder(v.findings, t), flags: [], modelSpec: "openai:x", scoredAt: "" } },
+    { kind: "label", ref: "2026-10-15T01:00:00Z", created_at: "2026-10-15T01:02:00Z", payload: { levels: { R1: 0, R2: 3, R3: 1 } } },
+    { kind: "call", ref: "review|2026-10-15T02:00:00Z", created_at: "2026-10-15T02:00:00Z", payload: { mode: "debrief", interviewEndedAt: "2026-10-15T01:00:00Z", captions: [{ role: "agent", text: "The interviewer wanted more on Python.", at: 4, afterText: 2 }] } },
+    { kind: "interview", ref: "2026-10-16T01:00:00Z", created_at: "2026-10-16T01:00:00Z", payload: { readKey: "other|x", askedIds: [], turns: [], endedAt: "2026-10-16T01:00:00Z" } },
+  ]);
+  const ss = evalSessions(kx);
+  check("one session per interview, newest first", ss.map((x) => x.ref), ["2026-10-16T01:00:00Z", "2026-10-15T01:00:00Z"]);
+  const s1 = ss[1]!;
+  ok("it finds the read the interview was scored against", s1.read?.ref.startsWith(readKey) === true);
+  check("and the review call that followed it", s1.reviews.length, 1);
+  check("the debrief is compared with your scores", s1.vsLabels?.agreement.n, 3);
+  check("a lead in the review is found", s1.leads.map((h) => h.where), ["review"]);
+  check("reply latency comes from the stored timings", s1.interviewLatency?.median, 1.5);
+  check("and the build stamp is carried", s1.build, "abc123");
+  ok("a session with nothing stored still renders", ss[0]!.vsLabels === undefined && ss[0]!.interviewLatency === null);
+  const ov2 = evalOverview(ss);
+  check("the overview groups by build", ov2.builds.map((b) => b.build).sort(), ["abc123", "unstamped"]);
+  check("and counts what you scored", ov2.all.labelled, 1);
+
   section("the CV comparison is arithmetic");
   check("strong on the CV, weak out loud: undersold", compare(3, 1, true), "undersold");
   check("strong out loud, absent from the CV: unsupported", compare(1, 3, true), "unsupported");
@@ -1758,7 +1785,31 @@ function debriefTests() {
   ok("and the interview sends every variable the hiring manager names", hmNamed.every((n) => n in interviewPlan(read).dynamicVariables));
 }
 
+async function evalRunTests() {
+  section("eval runs record their result, their failure, or that they were cut off");
+  const tmp4 = join(tmpdir(), `csq-runs-${Date.now()}.db`);
+  db._resetForTests(tmp4);
+  const conn = db.getDb();
+  const now = new Date().toISOString();
+  for (const id of ["owner", "stranger"]) {
+    conn.prepare(`INSERT INTO users (id, email, name, image, created_at, last_seen_at) VALUES (?, ?, NULL, NULL, ?, ?)`).run(id, `${id}@example.com`, now, now);
+  }
+  const id = runs.startRun("owner", "review", "s1", async () => ({ summary: "fine" }));
+  check("a started run is running", runs.getRun("owner", id)!.status, "running");
+  await new Promise((r) => setTimeout(r, 20));
+  check("and records its result when done", runs.getRun("owner", id)!.result, { summary: "fine" });
+  const bad = runs.startRun("owner", "reads", null, async () => {
+    throw new Error("no key");
+  });
+  await new Promise((r) => setTimeout(r, 20));
+  check("a failed run keeps its error", [runs.getRun("owner", bad)!.status, runs.getRun("owner", bad)!.error], ["failed", "no key"]);
+  conn.prepare(`UPDATE eval_runs SET status = 'running', created_at = '2000-01-01T00:00:00Z' WHERE id = ?`).run(bad);
+  check("a run cut off by a restart is reported as failed, not left spinning", runs.getRun("owner", bad)!.status, "failed");
+  check("another account cannot see a run", runs.getRun("stranger", id), null);
+}
+
 quickTests()
+  .then(() => evalRunTests())
   .then(() => voiceTests())
   .then(() => debriefTests())
   .then(() => reportTests())

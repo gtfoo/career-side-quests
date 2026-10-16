@@ -22,6 +22,7 @@
  */
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { runAgentTests } from "../src/lib/evals/agentTests";
 
 const API = "https://api.elevenlabs.io/v1/convai";
 const DIR = join(process.cwd(), "agents", "tests");
@@ -104,44 +105,9 @@ async function push() {
 }
 
 async function run() {
-  const ids = loadIds();
-  const repeat = Number(arg("repeat") ?? "1");
-  const byAgent = new Map<string, Array<{ key: string; id: string }>>();
-  for (const { key, file } of tests()) {
-    if (!ids[key]) throw new Error(`${key} has not been pushed — run with --push first`);
-    const list = byAgent.get(file.agent) ?? [];
-    list.push({ key, id: ids[key]! });
-    byAgent.set(file.agent, list);
-  }
-  for (const [agent, list] of byAgent) {
-    const agentId = AGENT_IDS[agent] as string;
-    const inv = await call("POST", `/agents/${agentId}/run-tests`, {
-      tests: list.map((t) => ({ test_id: t.id })),
-      ...(repeat > 1 ? { repeat_count: Math.min(20, repeat) } : {}),
-    });
-    // Poll until every run has a verdict. Nothing here reads stdin.
-    let res = inv;
-    for (let i = 0; i < 120 && res.test_runs.some((r: any) => r.status === "pending"); i++) {
-      await new Promise((r) => setTimeout(r, 5000));
-      res = await call("GET", `/test-invocations/${inv.id}`);
-    }
-    console.log(`\n${agent} (${agentId})`);
-    const names = new Map(list.map((t) => [t.id, t.key]));
-    const per = new Map<string, { pass: number; total: number; why: string[]; credits: number }>();
-    for (const r of res.test_runs as any[]) {
-      const k = names.get(r.test_id) ?? r.test_id;
-      const s = per.get(k) ?? { pass: 0, total: 0, why: [], credits: 0 };
-      s.total++;
-      if (r.status === "passed") s.pass++;
-      else if (r.condition_result?.rationale) s.why.push(String(r.condition_result.rationale?.summary ?? JSON.stringify(r.condition_result.rationale)).slice(0, 240));
-      s.credits += Number(r.credits_used ?? 0);
-      per.set(k, s);
-    }
-    for (const [k, s] of per) {
-      console.log(`  ${s.pass === s.total ? "✓" : "✗"} ${k}: ${s.pass}/${s.total} passed${s.credits ? ` · ${s.credits} credits` : ""}`);
-      for (const w of s.why.slice(0, 2)) console.log(`      ${w}`);
-    }
-  }
+  // Shared with the admin page's "Eval 3a" button.
+  const r = await runAgentTests({ repeat: Number(arg("repeat") ?? "1"), only: arg("only") });
+  console.log(r.report);
 }
 
 const mode = process.argv.includes("--push") ? push : process.argv.includes("--run") ? run : null;

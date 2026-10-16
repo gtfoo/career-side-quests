@@ -243,6 +243,15 @@ from what it tests, or from the owner. Results exist only once the owner has
 data and has approved the spend: until then, model questions still have no
 measured answer.
 
+**`/admin` runs the evals in the product** (owner allowlist only, 404 for
+everyone else). The free evals are computed from the `kept` records on each
+load. The paid ones and the AI review run from buttons, in the background,
+into `eval_runs`. Inside the server, models are chosen with `withModels()`,
+never by setting `MODEL_*` in `process.env`, which would change the model of
+every concurrent user's read. Records are stamped with the build commit and
+agent-config fingerprints (`src/lib/evals/version.ts`), so results group by
+version.
+
 **The quick read is an owner decision, not a measured one (2026-10-13).** It is
 the default mode: requirements from the posting on a fast model, then every
 requirement scored in ONE streamed call straight against the CV text
