@@ -41,15 +41,13 @@ date.
       asks for quotes of at most ~40 words. Read the flags on the next real call.
       `from: this agent · interview + debrief build`
 
-- [ ] **Build the eval set `AGENTS.md` has been claiming for weeks.** That file
-      said twice that model disputes are settled with "the eval set in
-      `evals/`", and no such directory exists — so there is currently no way to
-      answer a model question empirically, which is the stated rule. It came up
-      directly: Jev could not be assessed on the merits because there is
-      nothing to assess against. `npm run spike` and `npm run measure` compare
-      single runs and cost a model call each; a fixed set of CV/posting pairs
-      with expected levels is what the rule assumes exists.
-      `from: this agent · found while reviewing Jev · AGENTS.md corrected to stop claiming it`
+- [ ] **Run the evals and record the numbers.** Built 2026-10-16
+      (`evals/README.md`). Needs: an owner-mode export with reads, interviews
+      and the owner's own scores; `ANTHROPIC_API_KEY` wherever eval 1 runs;
+      spend approval for evals 1 and 2 `--rescore`; and ElevenLabs credits for
+      `agent-tests --run`. Then put the headline numbers in `VOICE.md`
+      instead of "not measured".
+      `from: this agent · evals built, not yet run`
 
 - [ ] **Set `AUTH_PASSKEYS=1` in the production env** —
       `/home/deploy/career-side-quests-data/env`. The whole passkey flow shipped

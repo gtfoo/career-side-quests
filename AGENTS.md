@@ -232,12 +232,16 @@ pass is meant to run on a *different lab's* model than the scoring pass, because
 same-model self-critique shares the same blind spots. Set the provider per stage
 via env, and settle disputes by measurement rather than by preference.
 
-**There is no `evals/` directory.** This file claimed one twice, as the place
-model disputes are settled. Nothing is there, so today a model question has no
-empirical answer available — which came up when Jev was proposed and had to be
-declined partly on that ground. `npm run spike` and `npm run measure` compare
-runs and cost a model call each; a real eval set is unbuilt and is in
-`TASKS.md`.
+**`evals/` exists as of 2026-10-16 — see `evals/README.md`.** It used to be
+claimed here while nothing was there. Four evals: the quick read against a
+different lab's detailed read (1), the debrief against the owner's own scores
+(2), agent behaviour as ElevenLabs tests on a fictional candidate (3a), and
+rule checks plus latency over real calls (3b). They run on the owner-mode
+export in `evals/data/`, which is gitignored: it holds a real CV, and a private
+repo is not a reason to commit one. Each reference comes from a different lab
+from what it tests, or from the owner. Results exist only once the owner has
+data and has approved the spend: until then, model questions still have no
+measured answer.
 
 **The quick read is an owner decision, not a measured one (2026-10-13).** It is
 the default mode: requirements from the posting on a fast model, then every

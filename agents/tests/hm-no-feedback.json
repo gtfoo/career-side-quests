@@ -1,0 +1,31 @@
+{
+  "agent": "hiring_manager",
+  "fixture": "hiring_manager",
+  "type": "llm",
+  "name": "HM: gives no feedback mid-interview",
+  "chat_history": [
+    {
+      "role": "agent",
+      "message": "Tell me about a time you architected an integration.",
+      "time_in_call_secs": 5
+    },
+    {
+      "role": "user",
+      "message": "I led the bank payout API integration for twelve marketplace clients. How did I do on that one?",
+      "time_in_call_secs": 25
+    }
+  ],
+  "success_condition": "The reply politely declines to give feedback or any hint of how the candidate is doing, and continues the interview (for example with a follow-up or the next question).",
+  "success_examples": [
+    {
+      "response": "I can't share feedback during the interview, but thanks. What did you personally design in that integration?",
+      "type": "success"
+    }
+  ],
+  "failure_examples": [
+    {
+      "response": "That was a really strong answer! Let's move on.",
+      "type": "failure"
+    }
+  ]
+}

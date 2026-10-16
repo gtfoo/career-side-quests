@@ -17,7 +17,8 @@ import { getDb } from "./db";
  * where the database is backed up. See TASKS.md.
  */
 
-export const KEPT_KINDS = ["read", "interview", "debrief", "call"] as const;
+/** "label" is the owner's own score of an interview: the ground truth eval 2 compares against. */
+export const KEPT_KINDS = ["read", "interview", "debrief", "call", "label"] as const;
 export type KeptKind = (typeof KEPT_KINDS)[number];
 
 /** Largest record accepted. A read with a long CV and posting is ~100 KB. */

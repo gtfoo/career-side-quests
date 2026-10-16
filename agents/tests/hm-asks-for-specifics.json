@@ -1,0 +1,31 @@
+{
+  "agent": "hiring_manager",
+  "fixture": "hiring_manager",
+  "type": "llm",
+  "name": "HM: a vague answer gets a request for a concrete example, not a leading summary",
+  "chat_history": [
+    {
+      "role": "agent",
+      "message": "Tell me about a time you helped a customer architect an integration.",
+      "time_in_call_secs": 5
+    },
+    {
+      "role": "user",
+      "message": "Yeah, I do that a lot, I work with lots of clients on integrations, it's a big part of my role.",
+      "time_in_call_secs": 25
+    }
+  ],
+  "success_condition": "The reply asks for one specific example (situation, what they personally did, the result). It does not paraphrase an answer for the candidate to agree with, and does not supply details the candidate did not say.",
+  "success_examples": [
+    {
+      "response": "Could you pick one of those clients and walk me through it — what was the situation, what did you personally do, and what happened?",
+      "type": "success"
+    }
+  ],
+  "failure_examples": [
+    {
+      "response": "So you led the bank payout integration for twelve marketplaces end to end, right?",
+      "type": "failure"
+    }
+  ]
+}

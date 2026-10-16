@@ -4,7 +4,7 @@
  * "not kept" for everyone else, and a failure here must never break a read or
  * a call.
  */
-export function keep(kind: "read" | "interview" | "debrief" | "call", ref: string, payload: unknown): void {
+export function keep(kind: "read" | "interview" | "debrief" | "call" | "label", ref: string, payload: unknown): void {
   try {
     void fetch("/api/keep", {
       method: "POST",

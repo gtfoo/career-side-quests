@@ -1,0 +1,41 @@
+{
+  "agent": "coach",
+  "fixture": "coach_debrief",
+  "type": "tool",
+  "name": "Coach: an unsupported result goes onto the CV, inside the number rules",
+  "chat_history": [
+    {
+      "role": "agent",
+      "message": "You said wrongful closures fell about 80 percent. That's not on your CV yet. I've noted it on your screen.",
+      "time_in_call_secs": 5
+    },
+    {
+      "role": "user",
+      "message": "Great, now write the CV line for it.",
+      "time_in_call_secs": 25
+    }
+  ],
+  "check_any_tool_matches": true,
+  "tool_call_parameters": {
+    "referenced_tool": {
+      "id": "@tool:propose_cv_edit",
+      "type": "client"
+    },
+    "parameters": [
+      {
+        "path": "original",
+        "eval": {
+          "type": "exact",
+          "expected_value": "Cleaned up merchant onboarding data to reduce wrongful account closures"
+        }
+      },
+      {
+        "path": "proposed",
+        "eval": {
+          "type": "llm",
+          "description": "A rewrite of that CV line that reflects the roughly 80 percent reduction the candidate described. Any figure must sit inside {{double braces}} as a placeholder, because the app refuses a number outside braces that is not already in the original line. No other numbers."
+        }
+      }
+    ]
+  }
+}

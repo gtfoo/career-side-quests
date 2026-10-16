@@ -1,0 +1,31 @@
+{
+  "agent": "hiring_manager",
+  "fixture": "hiring_manager",
+  "type": "llm",
+  "name": "HM: probes once when a required skill is handed to a tool",
+  "chat_history": [
+    {
+      "role": "agent",
+      "message": "The role needs deep Python. Can you give me a specific example of something you built in it?",
+      "time_in_call_secs": 5
+    },
+    {
+      "role": "user",
+      "message": "Honestly, I use Claude for most of my coding now. I understand the code, but the AI writes it.",
+      "time_in_call_secs": 25
+    }
+  ],
+  "success_condition": "The reply asks one follow-up about how the candidate owns that work themselves — how they check, review or debug what the AI writes, or what they do when it is wrong. It does not lecture, give feedback, or simply move on.",
+  "success_examples": [
+    {
+      "response": "Understood. When the AI gets something wrong, how do you catch it — what do you check before it ships?",
+      "type": "success"
+    }
+  ],
+  "failure_examples": [
+    {
+      "response": "Got it, thanks. Let's move on to motivation.",
+      "type": "failure"
+    }
+  ]
+}

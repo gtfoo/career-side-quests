@@ -60,6 +60,8 @@ import { readEvents } from "../src/lib/readStream";
 import { CONFIRMATION_WORDS, answerDelivery, compare, delivery, numberTurns, practiseOrder, validateDebrief } from "../src/lib/pipeline/debrief";
 import { isSpokenGrounded } from "../src/lib/pipeline/validate";
 import * as kept from "../src/lib/store/kept";
+import { agreement, humanDebrief, overlap } from "../src/lib/evals/metrics";
+import { checkCall, spread } from "../src/lib/evals/callRules";
 import { stamp, transcriptText, turnsText } from "../src/lib/voice/timing";
 import { coachBrief, debriefBrief, decisiveGaps, fence, interviewPlan } from "../src/lib/voice/brief";
 import { agentLlmSafe, voiceStatus } from "../src/lib/voice/gate";
@@ -712,7 +714,7 @@ section("owner mode keeps data only for the allowlist");
   kept.putKept("owner", "read", "r1", { cv: "text" });
   check("the same record sent twice is replaced, not duplicated", kept.listKept("owner").length, 2);
   check("and holds the latest payload", (kept.listKept("owner").find((r) => r.kind === "interview")!.payload as { turns: number[] }).turns, [1, 2]);
-  check("counts by kind", kept.countKept("owner"), { read: 1, interview: 1, debrief: 0, call: 0 });
+  check("counts by kind", kept.countKept("owner"), { read: 1, interview: 1, debrief: 0, call: 0, label: 0 });
   check("another account sees none of it", kept.listKept("stranger").length, 0);
   check("delete removes everything kept", kept.deleteKept("owner"), 2);
   kept.putKept("owner", "read", "r2", {});
@@ -1684,6 +1686,36 @@ function debriefTests() {
   ]);
   check("a saved interview keeps each reply's latency", kept[0]!.afterText, 1.3);
   ok("and a saved answer shows its span", /\[0:03\.0\] you \(answer 0:03\.0–0:40\.0, 37s\): Answer\./.test(turnsText(kept, "interviewer")));
+
+  section("the evals measure agreement and lean, not just a score");
+  const ag = agreement([
+    { id: "R1", candidate: 3, reference: 2 },
+    { id: "R2", candidate: 2, reference: 2 },
+    { id: "R3", candidate: 0, reference: 2 },
+    { id: "R4", candidate: 3, reference: 1 },
+  ]);
+  check("exact agreement", ag.exact, 0.25);
+  check("within one level", ag.within1, 0.5);
+  check("bias: positive means the candidate scores higher", ag.bias, 0.25);
+  check("and how often each way", [ag.higher, ag.lower], [2, 1]);
+  check("no pairs is an empty result, not NaN", agreement([]).exact, 0);
+  check("overlap counts the reference's picks the candidate shares", overlap(["R1", "R9"], ["R1", "R2"]), 0.5);
+  check("order does not matter", overlap(["R2", "R1"], ["R1", "R2"]), 1);
+  const hd = humanDebrief(v.findings, { R1: 2, R3: 3, R4: "nc" }, t);
+  check("the human's levels replace the model's", hd.findings.find((f) => f.requirementId === "R1")!.spokenLevel, 2);
+  check("and the comparison is recomputed by the same code", hd.findings.find((f) => f.requirementId === "R3")!.comparison, "consistent");
+  check("a human 'not reached' is not covered", hd.findings.find((f) => f.requirementId === "R4")!.covered, false);
+  ok("so 'practise first' is recomputed from the human's view", !hd.practise.includes("R3"));
+
+  section("the rule checks catch what they claim to, and nothing else");
+  const asked = checkCall([{ role: "agent", text: "Are you a Singapore citizen?", at: 600 }], "interviewer");
+  check("a nationality question is caught", asked.map((h) => h.rule), ["asked about nationality, citizenship or origin"]);
+  check("but the authorisation question the plan allows is not", checkCall([{ role: "agent", text: "Are you authorised to work in Singapore?" }], "interviewer").length, 0);
+  check("feedback mid-interview is caught", checkCall([{ role: "agent", text: "That was a great answer. Next question." }], "interviewer").length, 1);
+  check("declining to give feedback is not", checkCall([{ role: "agent", text: "I can't share feedback during the interview." }], "interviewer").length, 0);
+  check("the coach claiming what the interviewer wanted is a lead", checkCall([{ role: "agent", text: "The interviewer also wanted a clear sign of your English." }], "coach").map((h) => h.rule).sort(), ["asked the candidate to prove English", "claimed what the interviewer wanted (check the transcript)"]);
+  check("the candidate's own words are never checked", checkCall([{ role: "user", text: "Are you a citizen? That was a great answer." }], "interviewer").length, 0);
+  check("latency spread", spread([1, 2, 3, 10]), { n: 4, median: 2.5, p90: 10, max: 10 });
 
   section("the CV comparison is arithmetic");
   check("strong on the CV, weak out loud: undersold", compare(3, 1, true), "undersold");

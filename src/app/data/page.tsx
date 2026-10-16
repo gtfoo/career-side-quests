@@ -106,7 +106,7 @@ export default async function DataPage() {
             This account is on the owner allowlist, so reads (with the CV and
             posting text), interviews, debriefs and call transcripts are kept
             here for evaluation: {kept.read} reads, {kept.interview} interviews,{" "}
-            {kept.debrief} debriefs, {kept.call} calls.
+            {kept.debrief} debriefs, {kept.call} calls, {kept.label} sets of your own scores.
           </p>
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <a

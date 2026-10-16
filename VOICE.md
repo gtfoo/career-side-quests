@@ -162,7 +162,9 @@ squeezed counter-evidence) in exchange for speed. It is stricter than the
 detailed read in one way: an unfound quote is removed, not kept with a flag.
 See the table in `README.md`.
 
-**Not measured yet:**
+**Evals are built and not yet run** (see `evals/README.md`). Each needs real
+owner-mode data, and evals 1 and 2 also need spend approval. So these are
+still **not measured:**
 
 - quick-read wall-clock time;
 - quick-vs-detailed agreement;
@@ -173,8 +175,8 @@ owner's explicit approval. They are listed in `TASKS.md`.
 
 ## Limitations
 
-- **No eval set.** Model choices so far are owner decisions, not measured
-  ones.
+- **Evals are not yet run.** Model choices so far are owner decisions, not
+  measured ones; the eval set exists to change that.
 - **The debrief scores one interview.** It does not yet track improvement
   across attempts.
 - **Captions are what the speech recogniser heard.** A misheard phrase can

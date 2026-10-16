@@ -9,6 +9,7 @@ import {
 } from "@elevenlabs/react";
 import * as local from "@/lib/store/local";
 import { keep } from "@/lib/keep";
+import type { HumanLabels } from "@/lib/evals/metrics";
 import { Track, type ReadResult } from "../ReadScreen";
 import { clock, delivery, LONG_ANSWER_SECONDS, type Debrief, type Delivery, type ValidatedFinding } from "@/lib/pipeline/debrief";
 import { CvPanel } from "../coach/CvPanel";
@@ -112,6 +113,24 @@ function View({
   const [err, setErr] = useState<string | null>(null);
   const [focused, setFocused] = useState<string | null>(null);
   const [consented, setConsented] = useState(false);
+  // Owner mode: the owner scores each answer themselves, which is the ground
+  // truth eval 2 measures the debrief against (scripts/eval-debrief.ts).
+  const [keeping, setKeeping] = useState(false);
+  const [labels, setLabels] = useState<HumanLabels>({});
+  useEffect(() => {
+    fetch("/api/keep")
+      .then((r) => r.json())
+      .then((d) => setKeeping(Boolean(d?.keeping)))
+      .catch(() => {});
+    const saved = local.load()?.labels;
+    if (saved?.endedAt === interview.endedAt) setLabels(saved.levels);
+  }, [interview.endedAt]);
+  function label(id: string, value: number | "nc") {
+    const next = { ...labels, [id]: value };
+    setLabels(next);
+    local.save({ labels: { endedAt: interview.endedAt, levels: next } });
+    keep("label", interview.endedAt, { levels: next, labelledAt: new Date().toISOString() });
+  }
   const [starting, setStarting] = useState(false);
   const [callErr, setCallErr] = useState<string | null>(null);
   const rows = useRef<Record<string, HTMLDivElement | null>>({});
@@ -316,6 +335,8 @@ function View({
                   f={f}
                   practiseRank={practise.indexOf(f.requirementId)}
                   on={focused === f.requirementId}
+                  mine={keeping ? labels[f.requirementId] ?? null : undefined}
+                  onMine={(v) => label(f.requirementId, v)}
                   setRef={(el) => {
                     rows.current[f.requirementId] = el;
                   }}
@@ -394,11 +415,16 @@ function FindingRow({
   f,
   practiseRank,
   on,
+  mine,
+  onMine,
   setRef,
 }: {
   f: ValidatedFinding;
   practiseRank: number;
   on: boolean;
+  /** Owner mode only (undefined hides it): the owner's own score, or null if not yet given. */
+  mine?: number | "nc" | null;
+  onMine: (v: number | "nc") => void;
   setRef: (el: HTMLDivElement | null) => void;
 }) {
   const cmp = f.comparison ? COMPARISON[f.comparison] : null;
@@ -456,6 +482,31 @@ function FindingRow({
         <p className="text-[13px] text-[var(--color-muted)]">
           The interview didn&rsquo;t get to this. Have an example ready anyway.
         </p>
+      )}
+      {mine !== undefined && (
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-dashed border-[var(--color-rule)] pt-2">
+          <span className="mr-1 font-mono text-[10px] uppercase tracking-wider text-[var(--color-faint)]">
+            Your score (eval)
+          </span>
+          {([0, 1, 2, 3, "nc"] as const).map((v) => (
+            <button
+              key={v}
+              type="button"
+              onClick={() => onMine(v)}
+              title={v === "nc" ? "The interview didn't reach this" : SPOKEN_WORDS[v]}
+              className={`border px-2 py-0.5 font-mono text-[10px] ${
+                mine === v
+                  ? "border-[var(--color-ink)] bg-[var(--color-ink)] text-[var(--color-paper)]"
+                  : "border-[var(--color-rule)] text-[var(--color-muted)] hover:border-[var(--color-ink)]"
+              }`}
+            >
+              {v === "nc" ? "not reached" : v}
+            </button>
+          ))}
+          {mine !== null && mine !== (f.covered ? f.spokenLevel : "nc") && (
+            <span className="font-mono text-[10px] text-[var(--color-gap)]">differs from the debrief</span>
+          )}
+        </div>
       )}
     </div>
   );

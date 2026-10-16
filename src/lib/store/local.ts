@@ -94,6 +94,8 @@ export type StoredState = {
     turns: import("@/lib/pipeline/debrief").Turn[];
     endedAt: string;
   };
+  /** Owner mode: the owner's own scores of an interview, for eval 2. */
+  labels?: { endedAt: string; levels: import("@/lib/evals/metrics").HumanLabels };
   /** The scored debrief, keyed to the interview it scored by its end time. */
   debrief?: { endedAt: string; result: import("@/lib/pipeline/debrief").Debrief };
   /**
