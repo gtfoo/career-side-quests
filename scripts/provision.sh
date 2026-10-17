@@ -21,7 +21,18 @@ DIR="/home/deploy/${APP}"
 # and deploys only ever read, so HTTPS avoids minting and registering a key for
 # no gain. Override if the repo is ever made private:
 #     REPO=git@github-side-quests:gtfoo/career-side-quests.git bash provision.sh
-REPO="${REPO:-https://github.com/gtfoo/career-side-quests.git}"
+# SSH via the per-repo alias in /home/deploy/.ssh/config, NOT https.
+#
+# This was an https URL, which worked only because the repo was public. It is
+# going private, and there is no credential helper, no .netrc and no
+# .git-credentials on the box — so an https clone would fail on a fresh box with
+# an auth prompt in a non-interactive script.
+#
+# The alias must exist first: a deploy key for THIS repo, because deploy keys
+# are repo-scoped and the box's other keys belong to other repos. Do not
+# "verify" access while the repo is still public — a public repo reads over SSH
+# with any authenticated key, so the check passes before the key exists.
+REPO="${REPO:-github-career-side-quests:gtfoo/career-side-quests.git}"
 
 if [ "$(id -u)" -ne 0 ]; then
   echo "Run as root: sudo bash provision.sh" >&2
