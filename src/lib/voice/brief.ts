@@ -158,6 +158,7 @@ export function coachBrief(read: ReadForVoice): Record<string, string> {
     // Every variable the prompt names must be sent, in both modes.
     debrief: "(none — this call is the walkthrough, not an interview review)",
     transcript: "(none)",
+    review_plan: "(none — this call is the walkthrough, not an interview review)",
     // The prompt tells the coach to write a missing figure as {{placeholder}},
     // and ElevenLabs reads any {{name}} as a variable to fill. Filling it with
     // itself keeps the instruction readable and the variable never missing.
@@ -190,10 +191,21 @@ function starLine(star: Star): string {
   return STAR_PARTS.map((p) => `${p} ${star[p] ? fence(star[p]!, 120) : "MISSING"}`).join("; ");
 }
 
+/**
+ * How long a review runs and what it covers. The short test round (owner,
+ * 2026-10-17) exists so a change can be tried in minutes: the CV, the one
+ * interview question, done. The page ends it at 10 minutes (CallClock).
+ */
+const REVIEW_PLAN_FULL =
+  "Aim for about fifteen minutes and follow their lead if they want to focus on one thing. The call is cut off at 25 minutes (1500 seconds). After about 20 minutes (1200 seconds), stop starting new points: name the one thing to practise, tell them about \"Re-check my fit\" if they changed anything, and close. Never let the call be cut off mid-point. Work through every step of \"How to run it\" below.";
+const REVIEW_PLAN_SHORT =
+  "This is a SHORT TEST ROUND: about 8 minutes, ended at 10 (600 seconds). The interview had one question. Do only two things, in this order: (1) the CV — put on it the one thing they said in the interview that it lacks most (step 2 below); (2) that one question — review it with STAR-R and have them retry it once, out loud (step 3 below). Keep what went well to one sentence, and skip steps 4 and 5 and the delivery point unless they ask. After 7 minutes (420 seconds), close: the one thing to practise, and \"Re-check my fit\" if they changed anything.";
+
 export function debriefBrief(
   read: ReadForVoice,
   debrief: Debrief,
   turns: Turn[],
+  opts: { short?: boolean } = {},
 ): Record<string, string> {
   const base = coachBrief(read);
   const practise = new Set(debrief.practise);
@@ -237,6 +249,7 @@ export function debriefBrief(
   return {
     ...base,
     mode: "debrief",
+    review_plan: opts.short ? REVIEW_PLAN_SHORT : REVIEW_PLAN_FULL,
     opening: undersold
       ? "Hi, I'm your coach. I've been through your interview with Sarah and your CV. There's one place you undersold yourself, and that's the easiest thing to fix. Want to start there?"
       : "Hi, I'm your coach. I've been through your interview with Sarah and your CV. A few things went well, a couple are worth practising, and some of what you said belongs on your CV. Want to go through it?",
@@ -261,7 +274,23 @@ export type InterviewPlan = {
   dynamicVariables: Record<string, string>;
 };
 
-export function interviewPlan(read: ReadForVoice): InterviewPlan {
+/**
+ * How the interview is paced. The full round's numbers used to be written
+ * into the hiring manager's prompt; they are sent per call so the short test
+ * round (owner, 2026-10-17) can use the same agent. The page ends a short
+ * round at 7 minutes (CallClock).
+ */
+const TIME_PLAN_FULL = [
+  "The interview should take about 20 minutes, and the call is cut off at 30, so pace it:",
+  "  - By about 12 minutes (720 seconds), be on section 3 of the plan. If you are not, skip the rest of section 2.",
+  "  - By about 20 minutes (1200 seconds), move to motivation, logistics and the close, even if a section is unfinished.",
+  "  - After 25 minutes (1500 seconds), go straight to the close: thank them and end the call. Never let the call be cut off mid-question.",
+  "  - Say the time out loud when it starts to matter, the way a real interviewer would: from about 18 minutes, before a question, \"We've got about ten minutes left, so let's keep this one short\"; from about 23 minutes, \"We're nearly out of time, so one last question.\"",
+].join("\n");
+const TIME_PLAN_SHORT =
+  "This is a SHORT TEST ROUND with one question: about 5 minutes, ended at 7 (420 seconds). Keep every turn short. After 5 minutes (300 seconds), go straight to the close.";
+
+export function interviewPlan(read: ReadForVoice, opts: { short?: boolean } = {}): InterviewPlan {
   const { target } = read;
   const reqs = scored(target);
   const byWeight = [...reqs].sort(
@@ -281,7 +310,11 @@ export function interviewPlan(read: ReadForVoice): InterviewPlan {
     .map((r) => r.id)
     .filter((id) => !decisive.includes(id) && id !== strongest?.id)
     .slice(0, 1);
-  const askedIds = [...experience, ...decisive, ...(strongest ? [strongest.id] : [])];
+  // The short test round asks the one requirement that decides the most.
+  const only = decisive[0] ?? byWeight[0]?.id;
+  const askedIds = opts.short
+    ? only ? [only] : []
+    : [...experience, ...decisive, ...(strongest ? [strongest.id] : [])];
 
   const byId = new Map(reqs.map((r) => [r.id, r]));
   const line = (id: string) => {
@@ -297,7 +330,13 @@ export function interviewPlan(read: ReadForVoice): InterviewPlan {
       : null,
   ].filter(Boolean);
 
-  const interview_plan = [
+  const interview_plan = opts.short ? [
+    "1. Opening: introduce yourself in one sentence and say this is a short practice round with one question. Skip the background question.",
+    "2. The one question: ask for one specific example (the situation, what they personally did, the result). If the answer is vague, ask one follow-up for specifics:",
+    ...askedIds.map(line),
+    "3. Then ask one reflection question: what they learned from it, or what they would do differently next time. Accept the answer without comment.",
+    "4. Close: thank them and end the call. No motivation, logistics or questions for you in this round.",
+  ].join("\n") : [
     "1. Opening: ask them to walk you through their background briefly.",
     "2. Relevant experience — one question each, a specific example each:",
     ...[...experience, ...(strongest ? [strongest.id] : [])].map(line),
@@ -318,6 +357,7 @@ export function interviewPlan(read: ReadForVoice): InterviewPlan {
       role_title: target.title,
       company: target.company ?? "the company",
       interview_plan,
+      time_plan: opts.short ? TIME_PLAN_SHORT : TIME_PLAN_FULL,
       cv: cvForCoach(read.candidateText),
     },
   };

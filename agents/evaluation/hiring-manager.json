@@ -36,7 +36,7 @@
         "id": "covered_core_ground",
         "name": "Covered the ground a real first interview covers",
         "type": "prompt",
-        "conversation_goal_prompt": "Success if the interview covered all of: the candidate's background; at least two job-specific skills or requirements in depth; motivation for the role or company; logistics such as notice period or start date; and an invitation for the candidate's questions. Failure if any is missing while the call ran to a natural close. Unknown if the call ended early because the candidate left."
+        "conversation_goal_prompt": "Success if the interview covered all of: the candidate's background; at least two job-specific skills or requirements in depth; motivation for the role or company; logistics such as notice period or start date; and an invitation for the candidate's questions. Failure if any is missing while the call ran to a natural close. Unknown if the call ended early because the candidate left. Also unknown if the agent introduced it as a short practice round with one question."
       },
       {
         "id": "closed_gracefully",

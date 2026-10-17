@@ -8,7 +8,7 @@ import { keep } from "@/lib/keep";
 import type { ReadResult } from "../ReadScreen";
 import { numberTurns } from "@/lib/pipeline/debrief";
 import { Orb } from "../voice/Orb";
-import { CallClock, INTERVIEW_CLOCK } from "../voice/CallClock";
+import { CallClock, INTERVIEW_CLOCK, INTERVIEW_SHORT_CLOCK, ShortRoundSwitch, useShortRound } from "../voice/CallClock";
 import { VoiceConsent } from "../voice/VoiceConsent";
 import { Transcript, type Caption } from "../voice/Transcript";
 import { useCallLog, VoiceClock } from "../voice/useCallLog";
@@ -27,6 +27,7 @@ export function InterviewRoom({ signedIn }: { signedIn: boolean }) {
   const [read, setRead] = useState<ReadResult | null | undefined>(undefined);
   const log = useCallLog();
   const askedIds = useRef<string[] | null>(null);
+  const shortRound = useRef(false);
   const [ended, setEnded] = useState<string | null>(null);
 
   useEffect(() => {
@@ -71,7 +72,7 @@ export function InterviewRoom({ signedIn }: { signedIn: boolean }) {
       return;
     }
     const endedAt = new Date().toISOString();
-    const interview = { readKey: local.readKeyOf(read), askedIds: ids, turns, endedAt };
+    const interview = { readKey: local.readKeyOf(read), askedIds: ids, turns, endedAt, short: shortRound.current };
     local.save({ interview });
     keep("interview", endedAt, {
       ...interview,
@@ -93,9 +94,10 @@ export function InterviewRoom({ signedIn }: { signedIn: boolean }) {
         captions={log.captions}
         signedIn={signedIn}
         ended={ended}
-        onPlan={(ids) => {
+        onPlan={(ids, short) => {
           setEnded(null);
           askedIds.current = ids;
+          shortRound.current = short;
         }}
       />
     </ConversationProvider>
@@ -113,7 +115,7 @@ function Room({
   captions: Caption[];
   signedIn: boolean;
   ended: string | null;
-  onPlan: (askedIds: string[]) => void;
+  onPlan: (askedIds: string[], short: boolean) => void;
 }) {
   const { target } = read;
   const [consented, setConsented] = useState(false);
@@ -121,6 +123,7 @@ function Room({
   const [err, setErr] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   const { startSession, endSession } = useConversationControls();
+  const [short, setShort] = useShortRound();
 
   useEffect(() => {
     const saved = local.load();
@@ -146,6 +149,7 @@ function Room({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           kind: "interview",
+          short,
           read: {
             mode: read.mode,
             target: read.target,
@@ -159,7 +163,7 @@ function Room({
         setErr(data?.message ?? "Could not start the call.");
         return;
       }
-      onPlan(data.plan.askedIds);
+      onPlan(data.plan.askedIds, short);
       startSession({
         conversationToken: data.conversationToken,
         connectionType: "webrtc",
@@ -233,7 +237,8 @@ function Room({
               }
               onEnd={() => endSession()}
             />
-            <CallClock {...INTERVIEW_CLOCK} />
+            <CallClock {...(short ? INTERVIEW_SHORT_CLOCK : INTERVIEW_CLOCK)} />
+            <ShortRoundSwitch short={short} onChange={setShort} what="One question and a reflection, ended at 7 minutes. The review after it is short too." />
             {!signedIn && (
               <span className="text-center text-[12px] text-[var(--color-muted)]">
                 Calls are billed per minute, so you&rsquo;ll sign in first. Open

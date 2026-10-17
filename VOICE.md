@@ -226,3 +226,18 @@ itself. So that every interview has a reflection to review, the interview plan
 has Sarah ask one reflection question ("what did you learn, or what would you
 do differently?") right after the candidate's most specific example, once,
 without comment, and skipped when time is short.
+
+## Short test round (owner, 2026-10-17)
+
+A full round is about 20 minutes of interview and 15 of review, too long to
+try a change. A **Short test round** switch, on the interview page and the
+review panel and remembered on the device, runs one question instead: the
+requirement that decides the most, a follow-up if vague, the reflection
+question, and a close, ended by the page at 7 minutes. The review that follows
+covers only the CV and that one question, ended at 10. The same agents serve
+both: their pacing is no longer written into the prompts but sent per call as
+`{{time_plan}}` and `{{review_plan}}` (`interviewPlan()` and `debriefBrief()`),
+and the page enforces the shorter limit itself (`CallClock` with
+`endAtLimit`), because the agents' own cut-off is set for the full round. The
+debrief scores the one question asked, and the stored interview is marked
+`short`.

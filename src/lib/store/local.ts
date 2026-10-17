@@ -70,6 +70,8 @@ export type StoredState = {
   cvEdits?: { readKey: string; edits: import("@/lib/voice/cvEdit").CvEdit[] };
   /** Whether the live transcript is shown during calls. Off unless turned on. */
   showTranscript?: boolean;
+  /** Short test round: a one-question interview and a short review. For testing. */
+  shortRound?: boolean;
   /** Set when the coach screen asks the start screen to re-run the read. */
   rerun?: boolean;
   /**
@@ -93,6 +95,8 @@ export type StoredState = {
     askedIds: string[];
     turns: import("@/lib/pipeline/debrief").Turn[];
     endedAt: string;
+    /** A short test round: one question, so the debrief has one finding. */
+    short?: boolean;
   };
   /** Owner mode: the owner's own scores of an interview, for eval 2. */
   labels?: { endedAt: string; levels: import("@/lib/evals/metrics").HumanLabels };

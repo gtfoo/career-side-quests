@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useConversationControls, useConversationStatus } from "@elevenlabs/react";
+import * as local from "@/lib/store/local";
 
 /**
  * The call's clock, for both sides.
@@ -18,9 +19,23 @@ import { useConversationControls, useConversationStatus } from "@elevenlabs/reac
  */
 export type Cue = { at: number; note: string };
 
-export function CallClock({ limit, target, cues }: { limit: number; target: number; cues: Cue[] }) {
+export function CallClock({
+  limit,
+  target,
+  cues,
+  endAtLimit,
+}: {
+  limit: number;
+  target: number;
+  cues: Cue[];
+  /**
+   * End the call from the page at `limit`. The short rounds need it: the
+   * agents' own cut-off is set for the full-length call.
+   */
+  endAtLimit?: boolean;
+}) {
   const { status } = useConversationStatus();
-  const { sendContextualUpdate } = useConversationControls();
+  const { sendContextualUpdate, endSession } = useConversationControls();
   const started = useRef<number | null>(null);
   const sent = useRef(new Set<number>());
   const [secs, setSecs] = useState(0);
@@ -36,6 +51,11 @@ export function CallClock({ limit, target, cues }: { limit: number; target: numb
     const t = setInterval(() => {
       const s = Math.floor((Date.now() - (started.current ?? Date.now())) / 1000);
       setSecs(s);
+      if (endAtLimit && s >= limit) {
+        clearInterval(t);
+        void endSession();
+        return;
+      }
       for (const c of cues) {
         if (s >= c.at && !sent.current.has(c.at)) {
           sent.current.add(c.at);
@@ -48,7 +68,7 @@ export function CallClock({ limit, target, cues }: { limit: number; target: numb
       }
     }, 1000);
     return () => clearInterval(t);
-  }, [status, cues, sendContextualUpdate]);
+  }, [status, cues, sendContextualUpdate, endSession, endAtLimit, limit]);
 
   if (status !== "connected") return null;
   const left = Math.max(0, limit - secs);
@@ -81,3 +101,66 @@ export const COACH_CLOCK = {
     { at: 1380, note: "23 minutes in; the call is cut off at 25. Close at your next turn." },
   ],
 };
+
+/** The short test round's interview: one question, ended by the page at 7 minutes. */
+export const INTERVIEW_SHORT_CLOCK = {
+  limit: 420,
+  target: 300,
+  endAtLimit: true,
+  cues: [
+    { at: 240, note: "4 minutes in. If you have not asked the reflection question, ask it now; then close." },
+    { at: 330, note: "5 and a half minutes in; the call ends at 7. Thank them and close at your next turn." },
+  ],
+};
+
+/** The short test round's review: the CV and the one question, ended at 10 minutes. */
+export const COACH_SHORT_CLOCK = {
+  limit: 600,
+  target: 420,
+  endAtLimit: true,
+  cues: [
+    { at: 420, note: "7 minutes in. Finish the current point, then close: the one thing to practise, and Re-check my fit if they changed anything." },
+    { at: 540, note: "9 minutes in; the call ends at 10. Close at your next turn." },
+  ],
+};
+
+/**
+ * The short-test-round switch, remembered on this device and shared by the
+ * interview and the review. Off by default: the full round is the product;
+ * this exists so a change can be tried in minutes, not fifty.
+ */
+export function useShortRound(): [boolean, (v: boolean) => void] {
+  const [short, setShort] = useState(false);
+  useEffect(() => setShort(Boolean(local.load()?.shortRound)), []);
+  return [
+    short,
+    (v: boolean) => {
+      setShort(v);
+      local.save({ shortRound: v });
+    },
+  ];
+}
+
+export function ShortRoundSwitch({ short, onChange, what }: { short: boolean; onChange: (v: boolean) => void; what: string }) {
+  return (
+    <label className="flex cursor-pointer items-center justify-between gap-3">
+      <span className="flex flex-col">
+        <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--color-faint)]">Short test round</span>
+        <span className="text-[11px] text-[var(--color-faint)]">{what}</span>
+      </span>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={short}
+        onClick={() => onChange(!short)}
+        className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${short ? "bg-[var(--color-gap)]" : "bg-[var(--color-rule)]"}`}
+      >
+        <span
+          className={`absolute left-0 top-0.5 h-4 w-4 rounded-full bg-[var(--color-surface)] shadow transition-transform ${
+            short ? "translate-x-[18px]" : "translate-x-0.5"
+          }`}
+        />
+      </button>
+    </label>
+  );
+}

@@ -37,7 +37,7 @@ export async function POST(request: Request) {
   // never on "signed in", like owner mode itself.
   const owner = keepsDataFor(user.email);
 
-  let body: { kind?: string; read?: ReadForVoice; debrief?: Debrief; turns?: Turn[] };
+  let body: { kind?: string; read?: ReadForVoice; debrief?: Debrief; turns?: Turn[]; short?: boolean };
   try {
     body = await request.json();
   } catch {
@@ -75,11 +75,11 @@ export async function POST(request: Request) {
       return Response.json({
         ok: true,
         conversationToken: token,
-        dynamicVariables: debriefBrief(read, body.debrief!, turns),
+        dynamicVariables: debriefBrief(read, body.debrief!, turns, { short: body.short === true }),
       });
     }
     if (body.kind === "interview") {
-      const plan = interviewPlan(read);
+      const plan = interviewPlan(read, { short: body.short === true });
       const { token } = await conversationToken(agentId("hiring_manager", owner)!);
       return Response.json({
         ok: true,

@@ -15,7 +15,7 @@ import { STAR_PARTS, clock, delivery, LONG_ANSWER_SECONDS, type Debrief, type De
 import { CvPanel } from "../coach/CvPanel";
 import { KeepTray, useCvWork } from "../coach/useCvWork";
 import { Orb } from "../voice/Orb";
-import { CallClock, COACH_CLOCK } from "../voice/CallClock";
+import { CallClock, COACH_CLOCK, COACH_SHORT_CLOCK, ShortRoundSwitch, useShortRound } from "../voice/CallClock";
 import { VoiceConsent } from "../voice/VoiceConsent";
 import { Transcript, type Caption } from "../voice/Transcript";
 import { stamp, turnsText, turnTiming, useCallLog, VoiceClock } from "../voice/useCallLog";
@@ -137,6 +137,7 @@ function View({
   const [callErr, setCallErr] = useState<string | null>(null);
   const rows = useRef<Record<string, HTMLDivElement | null>>({});
   const { startSession, endSession } = useConversationControls();
+  const [short, setShort] = useShortRound();
   // The review can put a better answer on the CV: same tools, same checks,
   // same re-check as the walkthrough.
   const [tab, setTab] = useState<"debrief" | "cv">("debrief");
@@ -225,6 +226,7 @@ function View({
           },
           debrief,
           turns: interview.turns,
+          short,
         }),
       });
       const data = await res.json().catch(() => null);
@@ -402,7 +404,10 @@ function View({
             onEnd={() => endSession()}
           />
         )}
-        {consented && <CallClock {...COACH_CLOCK} />}
+        {consented && <CallClock {...(short ? COACH_SHORT_CLOCK : COACH_CLOCK)} />}
+        {consented && (
+          <ShortRoundSwitch short={short} onChange={setShort} what="The CV and the one question, ended at 10 minutes." />
+        )}
         <KeepTray work={work} />
 
         {callErr && (

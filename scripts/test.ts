@@ -66,7 +66,7 @@ import { sessions as evalSessions, overview as evalOverview } from "../src/lib/e
 import { indexKept } from "../src/lib/evals/types";
 import * as runs from "../src/lib/store/evalRuns";
 import { stamp, transcriptText, turnsText } from "../src/lib/voice/timing";
-import { COACH_CLOCK, INTERVIEW_CLOCK } from "../src/app/voice/CallClock";
+import { COACH_CLOCK, COACH_SHORT_CLOCK, INTERVIEW_CLOCK, INTERVIEW_SHORT_CLOCK } from "../src/app/voice/CallClock";
 import { coachBrief, debriefBrief, decisiveGaps, fence, interviewPlan } from "../src/lib/voice/brief";
 import { agentId, agentLlmSafe, voiceStatus } from "../src/lib/voice/gate";
 import { OWNER_RETENTION_DAYS, labOf, ownerVariant, type Analysis } from "../src/lib/voice/ownerAgent";
@@ -1909,7 +1909,32 @@ function debriefTests() {
   ok("and the coach's", COACH_CLOCK.limit === coachCfg.conversation_config.conversation.max_duration_seconds && COACH_CLOCK.cues.every((c) => c.at < COACH_CLOCK.limit));
   ok("both agents know a 'Time check:' note is the system, not the candidate", [hmCfg, coachCfg].every((c) => /Time check:/.test(c.conversation_config.agent.prompt.prompt)));
   ok("the coach raises delivery itself, from the counts", /Raise ONE delivery point yourself/.test(coachCfg.conversation_config.agent.prompt.prompt));
-  ok("and the clock it is told about matches the real cut-off", hmCfg.conversation_config.conversation.max_duration_seconds === 1800 && /cut off at 30/.test(hmCfg.conversation_config.agent.prompt.prompt));
+  ok("and the clock it is told about matches the real cut-off", hmCfg.conversation_config.conversation.max_duration_seconds === 1800 && /cut off at 30/.test(interviewPlan(read).dynamicVariables.time_plan));
+
+  section("the short test round: one question, ended by the page");
+  {
+    const sp = interviewPlan(read, { short: true });
+    check("it asks exactly one requirement", sp.askedIds.length, 1);
+    ok("the one that decides the most", sp.askedIds[0] === (decisiveGaps(read, 2)[0] ?? sp.askedIds[0]));
+    ok("with the reflection question, and no motivation or logistics",
+      /reflection question/.test(sp.dynamicVariables.interview_plan) && !/Notice period/.test(sp.dynamicVariables.interview_plan));
+    ok("and it is told it is short", /SHORT TEST ROUND/.test(sp.dynamicVariables.time_plan));
+    ok("it still sends every variable the hiring manager names", hmNamed.every((n) => n in sp.dynamicVariables));
+    ok("the full round is unchanged by default", !/SHORT/.test(interviewPlan(read).dynamicVariables.time_plan));
+    for (const [name, clock, agentMax] of [
+      ["interview", INTERVIEW_SHORT_CLOCK, hmCfg.conversation_config.conversation.max_duration_seconds],
+      ["review", COACH_SHORT_CLOCK, coachCfg.conversation_config.conversation.max_duration_seconds],
+    ] as const) {
+      ok(`${name}: the page ends a short round itself, well inside the agent's own cut-off`, clock.endAtLimit && clock.limit < agentMax);
+      ok(`${name}: its time checks land before the end`, clock.cues.every((c) => c.at < clock.limit));
+    }
+    check("the short interview ends at 7 minutes", INTERVIEW_SHORT_CLOCK.limit, 420);
+    check("the short review at 10", COACH_SHORT_CLOCK.limit, 600);
+    const sr = debriefBrief(read, debrief, turns, { short: true });
+    ok("the short review covers the CV and the one question only", /SHORT TEST ROUND/.test(sr.review_plan) && /the CV/.test(sr.review_plan));
+    ok("the full review says so too", /25 minutes/.test(debriefBrief(read, debrief, turns).review_plan));
+    ok("and the walkthrough still sends review_plan", "review_plan" in coachBrief(read));
+  }
 }
 
 async function evalRunTests() {
