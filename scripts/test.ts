@@ -1528,20 +1528,21 @@ function voiceTests() {
     ok("which waits for its answer, so a refused edit reaches the coach", edit.expects_response === true);
   }
 
-  section("the voices are expressive, and the interviewer the more human of the two");
+  section("the voices sound human, and the interviewer the more so of the two");
   {
     const hmA = JSON.parse(readFileSync(join("agents", "hiring-manager.json"), "utf8"));
     const coachA = JSON.parse(readFileSync(join("agents", "coach.json"), "utf8"));
     for (const [name, cfg] of [["interviewer", hmA], ["coach", coachA]] as const) {
-      // Audio tags only work on v3; ElevenLabs disables expressive mode on
-      // any other model, and the default is not v3.
-      check(`${name}: on the expressive model`, cfg.conversation_config.tts.model_id, "eleven_v3_conversational");
-      ok(`${name}: expressive mode on`, cfg.conversation_config.tts.expressive_mode === true);
-      ok(`${name}: suggested tags are 1-2 words`, cfg.conversation_config.tts.suggested_audio_tags.every((t: { tag: string }) => t.tag.split(" ").length <= 2));
+      // Owner's choice, 2026-10-17: v4 turbo, set explicitly. Audio tags work
+      // only on v3, so on v4 a "[warm]" could be read aloud: the prompts must
+      // not ask for tags, and must forbid them.
+      check(`${name}: on v4 turbo`, cfg.conversation_config.tts.model_id, "eleven_v4_turbo");
+      ok(`${name}: never told to write audio tags`, !/\[(warm|thoughtful|curious|encouraging|chuckles)\]/.test(cfg.conversation_config.agent.prompt.prompt));
+      ok(`${name}: told brackets are read aloud`, /Never write audio tags or stage directions in brackets/.test(cfg.conversation_config.agent.prompt.prompt));
     }
     ok("the interviewer uses everyday fillers", /about one every turn or two/.test(hmA.conversation_config.agent.prompt.prompt));
     ok("the coach fewer, and never in a line to repeat", /fewer than an interviewer would use/.test(coachA.conversation_config.agent.prompt.prompt) && /Never in a CV line you propose/.test(coachA.conversation_config.agent.prompt.prompt));
-    ok("tone never becomes feedback in the interview", /Never praise or judge an answer through tone/.test(hmA.conversation_config.agent.prompt.prompt));
+    ok("tone never becomes feedback in the interview", /never praise or judge an answer through tone/.test(hmA.conversation_config.agent.prompt.prompt));
     check("a new tag is still kept out of the captions", cleanCaption("[chuckles] Right, so... tell me more."), "Right, so... tell me more.");
   }
 

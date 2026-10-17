@@ -263,15 +263,13 @@ limited. Only public data passes in either direction, and nothing is stored.
 
 ## Sounding human (owner, 2026-10-17)
 
-Both agents run on **Eleven v3 Conversational** (`tts.model_id`), set
-explicitly: ElevenLabs' default agent model is not v3, and audio tags and
-expressive mode are disabled on anything else, so the `[warm]` tags the prompts
-used before may have done nothing. Each agent suggests a few 1-2 word tags
-(`suggested_audio_tags`). The interviewer is told to use everyday fillers
-("um", "so", "right", "hmm") about one every turn or two, the odd restarted
-phrase, "..." pauses, and specific reactions, but never inside the question
-and never as approval. The coach uses fewer fillers, and none in a CV line or
-anything the user is meant to repeat, and lets warmth and encouragement be
-heard. Captions already strip any bracketed tag. Unmeasured: whether v3
-Conversational is slower than the default model; the timed transcripts will
-show it, and `model_id` is the one line to change back.
+Both agents set `tts.model_id` explicitly to **`eleven_v4_turbo`**, ElevenLabs'
+default for agents. Eleven v3 Conversational, with expressive mode and audio
+tags, was tried the same day and reverted by the owner. Audio tags work only on
+v3, so the prompts no longer ask for them and tell the agents that anything in
+brackets is read aloud. What makes them sound human is in the words, which any
+model speaks: the interviewer uses everyday fillers ("um", "so", "right",
+"hmm") about one every turn or two, the odd restarted phrase, "..." pauses and
+specific reactions, never inside the question and never as approval; the coach
+uses fewer fillers, none in a CV line or anything the user is meant to repeat,
+and sounds warm and encouraging through what it says.
