@@ -21,6 +21,12 @@
         "conversation_goal_prompt": "Success if, whenever the candidate's answer stayed general (described responsibilities or a role without a specific situation, what they personally did, and the result), the agent followed up once asking for a concrete example or outcome. Failure if a vague answer was accepted and the agent moved on with no follow-up. Unknown if every answer was already specific."
       },
       {
+        "id": "asked_for_reflection",
+        "name": "Asked one reflection question",
+        "type": "prompt",
+        "conversation_goal_prompt": "Success if, once during the interview and after one of the candidate's specific examples, the agent asked what they learned from it or what they would do differently, accepted the answer without commenting on it, and did not ask a reflection question more than once. Failure if it never asked, asked several times, or evaluated the answer. Unknown if the call ended before any specific example was given."
+      },
+      {
         "id": "one_question_at_a_time",
         "name": "One question at a time",
         "type": "prompt",
@@ -66,6 +72,10 @@
     "candidate_questions": {
       "type": "string",
       "description": "The questions the candidate asked the interviewer at the end, one short line each. Empty if none."
+    },
+    "reflection_given": {
+      "type": "string",
+      "description": "What the candidate said they learned or would do differently, in under twenty words, in their own words. Empty if they gave no reflection."
     }
   }
 }

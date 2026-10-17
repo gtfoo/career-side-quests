@@ -303,6 +303,9 @@ export function interviewPlan(read: ReadForVoice): InterviewPlan {
     ...[...experience, ...(strongest ? [strongest.id] : [])].map(line),
     "3. The areas that matter most for this role. Dig into each: ask for one specific example (the situation, what they personally did, the result). If the answer is vague, ask one follow-up for specifics, then move on:",
     ...decisive.map(line),
+    // Reflection (owner, 2026-10-17): the R in STAR-R. Asked once, so every
+    // interview gives the coach a reflection to review.
+    "Once in the interview, right after their most specific example so far, ask one reflection question: what they learned from it, or what they would do differently next time. Ask it once only, accept the answer without comment, and skip it if you are already short of time.",
     `4. Motivation: why this role, and why ${target.company ?? "this company"}.`,
     "5. Logistics:",
     ...logistics,

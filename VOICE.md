@@ -146,9 +146,9 @@ what reaches the screen**:
   in code from the shared config (`src/lib/voice/ownerAgent.ts`) so the
   prompts cannot drift. Those copies keep the transcript for 7 days, record no
   audio, and run ElevenLabs' post-call **success evaluation and data
-  collection** from `agents/evaluation/`: seven criteria for the interviewer
+  collection** from `agents/evaluation/`: eight criteria for the interviewer
   (no mid-interview feedback, no protected characteristics, probes vague
-  answers, one question at a time, covers the ground, closes gracefully,
+  answers, asks one reflection question, one question at a time, covers the ground, closes gracefully,
   stays in role) and seven for the coach (judges retries against the skill,
   reviews examples with STAR-R, invents no numbers, honest about gaps, follows
   the user, conversational turns, ends with one next step). The judge is GPT-5 — a different lab from
@@ -222,4 +222,7 @@ STAR-R appears only for answers that described something (level 2 or 3). The
 debrief page shows which parts were there; the coach's review is given each
 example's parts, names the one or two that were missing, asks for the whole
 shape on a retry ending in the reflection, and never supplies the learning
-itself.
+itself. So that every interview has a reflection to review, the interview plan
+has Sarah ask one reflection question ("what did you learn, or what would you
+do differently?") right after the candidate's most specific example, once,
+without comment, and skipped when time is short.

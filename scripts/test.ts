@@ -1617,6 +1617,8 @@ function voiceTests() {
     check("nothing is asked twice", new Set(plan.askedIds).size, plan.askedIds.length);
     ok("and it also covers the recruiter's ground", /background/.test(plan.dynamicVariables.interview_plan) && /Motivation/.test(plan.dynamicVariables.interview_plan));
     ok("no work-authorisation question when the posting sets none", !/authorised/.test(plan.dynamicVariables.interview_plan));
+    ok("the interviewer asks one reflection question, once",
+      (plan.dynamicVariables.interview_plan.match(/reflection question/g) ?? []).length === 1 && /would do differently/.test(plan.dynamicVariables.interview_plan));
 
     const gated = { ...read, target: { ...t, locations: ["Singapore"], requirements: [...t.requirements, req("R9", { kind: "eligibility" })] } };
     const gp = interviewPlan(gated).dynamicVariables.interview_plan;
