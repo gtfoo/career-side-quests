@@ -32,23 +32,38 @@ export function stamp(seconds: number): string {
   return `${m}:${s.toFixed(1).padStart(4, "0")}`;
 }
 
+/**
+ * How long the user waited for a reply. The mic-based measure (afterVoice)
+ * leads: on real calls ElevenLabs delivers the user's final transcript as the
+ * agent starts speaking, so afterText reads ~0s and cannot see the wait
+ * (found on the owner's first full round, 2026-10-17). afterText is the
+ * fallback only where no mic timing exists. ElevenLabs' own per-turn metrics
+ * on /admin are the authority on where the time went.
+ */
+export function waitOf(x: { afterText?: number; afterVoice?: number }): number | undefined {
+  return x.afterVoice ?? x.afterText;
+}
+
+function delayText(x: { afterText?: number; afterVoice?: number }): string {
+  if (x.afterVoice !== undefined) return ` (~${x.afterVoice.toFixed(1)}s after you stopped speaking)`;
+  if (x.afterText !== undefined) return ` (replied ${x.afterText.toFixed(1)}s after your words were transcribed)`;
+  return "";
+}
+
+function waitSummary(waits: number[]): string[] {
+  return waits.length
+    ? [`Reply wait after you stopped speaking: median ${median(waits).toFixed(1)}s, slowest ${Math.max(...waits).toFixed(1)}s, over ${waits.length} replies.`, ""]
+    : [];
+}
+
 /** A transcript as plain text, timed, for pasting anywhere. */
 export function transcriptText(captions: Caption[], agentLabel: string): string {
-  const replies = captions.map((c) => c.afterText).filter((x): x is number => x !== undefined);
+  const waits = captions.filter((c) => c.role === "agent").map(waitOf).filter((x): x is number => x !== undefined);
   const lines = captions.map((c) => {
     const who = c.role === "user" ? "you" : agentLabel;
-    const delay =
-      c.role === "agent" && c.afterText !== undefined
-        ? ` (replied ${c.afterText.toFixed(1)}s after your words were transcribed${
-            c.afterVoice !== undefined ? `, ~${c.afterVoice.toFixed(1)}s after you stopped speaking` : ""
-          })`
-        : "";
-    return `[${stamp(c.at)}] ${who}${delay}: ${c.text}`;
+    return `[${stamp(c.at)}] ${who}${c.role === "agent" ? delayText(c) : ""}: ${c.text}`;
   });
-  const summary = replies.length
-    ? [`Reply latency after transcription: median ${median(replies).toFixed(1)}s, slowest ${Math.max(...replies).toFixed(1)}s, over ${replies.length} replies.`, ""]
-    : [];
-  return [...summary, ...lines].join("\n");
+  return [...waitSummary(waits), ...lines].join("\n");
 }
 
 export function median(xs: number[]): number {
@@ -62,20 +77,14 @@ export function turnTiming(t: Turn): string {
   if (t.role === "user") {
     return t.end !== undefined && t.end > t.t ? ` (answer ${stamp(t.t)}–${stamp(t.end)}, ${t.end - t.t}s)` : "";
   }
-  if (t.afterText === undefined) return "";
-  return ` (replied ${t.afterText.toFixed(1)}s after your words were transcribed${
-    t.afterVoice !== undefined ? `, ~${t.afterVoice.toFixed(1)}s after you stopped speaking` : ""
-  })`;
+  return delayText(t);
 }
 
 /** A saved interview as plain text, timed, for pasting anywhere. */
 export function turnsText(turns: Turn[], agentLabel: string): string {
-  const replies = turns.map((t) => t.afterText).filter((x): x is number => x !== undefined);
-  const summary = replies.length
-    ? [`Reply latency after transcription: median ${median(replies).toFixed(1)}s, slowest ${Math.max(...replies).toFixed(1)}s, over ${replies.length} replies.`, ""]
-    : [];
+  const waits = turns.filter((t) => t.role === "agent").map(waitOf).filter((x): x is number => x !== undefined);
   return [
-    ...summary,
+    ...waitSummary(waits),
     ...turns.map((t) => `[${stamp(t.t)}] ${t.role === "user" ? "you" : agentLabel}${turnTiming(t)}: ${t.text}`),
   ].join("\n");
 }

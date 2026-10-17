@@ -1,6 +1,7 @@
 import { delivery, type Debrief, type Delivery } from "@/lib/pipeline/debrief";
 import { agreement, humanDebrief, overlap, type Agreement, type HumanLabels, type LevelPair } from "./metrics";
 import { checkCall, spread, type Hit } from "./callRules";
+import { waitOf } from "@/lib/voice/timing";
 import { readFor, type Kept, type KeptCall, type KeptInterview, type KeptRead } from "./types";
 import type { JobTarget } from "@/lib/schema";
 
@@ -85,8 +86,8 @@ export function sessions(kept: Kept): Session[] {
         labels,
         reviews,
         leads,
-        interviewLatency: spread(turns.map((t) => t.afterText).filter((x): x is number => x !== undefined)),
-        reviewLatency: spread(reviews.flatMap((r) => r.payload.captions.map((c) => c.afterText)).filter((x): x is number => x !== undefined)),
+        interviewLatency: spread(turns.map(waitOf).filter((x): x is number => x !== undefined)),
+        reviewLatency: spread(reviews.flatMap((r) => r.payload.captions.map(waitOf)).filter((x): x is number => x !== undefined)),
         delivery: delivery(turns),
         vsLabels: debrief && labels && read ? debriefVsLabels(debrief, labels, read.payload.result.target) : undefined,
       };
@@ -107,7 +108,7 @@ export function overview(list: Session[]) {
     debrief: agreement(ss.flatMap((s) => s.vsLabels?.levels ?? [])),
     practiseOverlap: avg(ss.filter((s) => s.vsLabels).map((s) => s.vsLabels!.practiseOverlap)),
     leads: ss.reduce((n, s) => n + s.leads.length, 0),
-    interviewLatency: spread(ss.flatMap((s) => s.interview.payload.turns.map((t) => t.afterText).filter((x): x is number => x !== undefined))),
+    interviewLatency: spread(ss.flatMap((s) => s.interview.payload.turns.map(waitOf).filter((x): x is number => x !== undefined))),
     fillersPer100: avg(ss.map((s) => s.delivery.fillersPer100)),
   });
   return {

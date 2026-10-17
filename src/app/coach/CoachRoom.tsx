@@ -13,6 +13,7 @@ import { Track, type ReadResult } from "../ReadScreen";
 import { CvPanel } from "./CvPanel";
 import { KeepTray, useCvWork } from "./useCvWork";
 import { decisiveRequirements } from "@/lib/pipeline/aggregate";
+import type { LastSession } from "@/lib/voice/brief";
 import { Orb } from "../voice/Orb";
 import { CallClock, COACH_CLOCK } from "../voice/CallClock";
 import { VoiceConsent } from "../voice/VoiceConsent";
@@ -54,14 +55,15 @@ export function CoachRoom({ signedIn }: { signedIn: boolean }) {
   return (
     <ConversationProvider
       {...log.handlers}
-      onDisconnect={() =>
+      onDisconnect={() => {
         keep("call", `coach|${new Date().toISOString()}`, {
           mode: read.previous ? "followup" : "walkthrough",
           readKey: local.readKeyOf(read),
           captions: log.latest.current,
           conversationId: log.conversation.current,
-        })
-      }
+        });
+        rememberCoach("walkthrough", log.latest.current);
+      }}
     >
       <VoiceClock heard={log.heard} />
       <Room read={read} captions={log.captions} signedIn={signedIn} />
@@ -147,8 +149,10 @@ function Room({
             target: read.target,
             assessment: read.assessment,
             candidateText: read.candidateText,
-            // A re-check: the coach follows up rather than starting over.
+            // A re-check: the coach follows up rather than starting over,
+            // and is told what the session before it covered.
             previous: read.previous,
+            lastSession: read.previous ? lastSession(read) : undefined,
           },
         }),
       });
@@ -337,4 +341,30 @@ function Room({
       </aside>
     </div>
   );
+}
+
+/**
+ * The coach's closing lines, kept on this device so the call after a
+ * re-check can pick up where this one left off. A call that never got past
+ * the opening is not a session worth remembering.
+ */
+export function rememberCoach(kind: "review" | "walkthrough", captions: Caption[]) {
+  const coach = captions.filter((c) => c.role === "agent").map((c) => c.text);
+  if (coach.length < 3) return;
+  local.save({ lastCoach: { kind, endedAt: new Date().toISOString(), closing: coach.slice(-3) } });
+}
+
+/** What the session before a re-check covered, from what this browser holds. */
+function lastSession(read: ReadResult): LastSession | undefined {
+  const saved = local.load();
+  const last = saved?.lastCoach;
+  if (!last) return undefined;
+  const review = last.kind === "review";
+  return {
+    kind: last.kind,
+    closing: last.closing,
+    edits: saved?.cvVersions?.at(-1)?.edits ?? [],
+    ticked: read.spoken ?? [],
+    debrief: review ? saved?.debrief?.result : undefined,
+  };
 }

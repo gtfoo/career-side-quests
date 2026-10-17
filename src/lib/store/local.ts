@@ -109,6 +109,12 @@ export type StoredState = {
   originalDocs?: StoredDoc[];
   /** Each re-check that applied edits, newest last: when, and which lines changed. */
   cvVersions?: Array<{ at: string; edits: Array<{ original: string; proposed: string }> }>;
+  /**
+   * How the last coach call ended: which kind it was, and the coach's closing
+   * lines (where it names the one thing to practise). Sent to the follow-up
+   * call after a re-check, so the coach picks up where it left off.
+   */
+  lastCoach?: { kind: "review" | "walkthrough"; endedAt: string; closing: string[] };
 };
 
 /**

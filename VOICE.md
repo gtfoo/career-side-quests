@@ -273,3 +273,22 @@ model speaks: the interviewer uses everyday fillers ("um", "so", "right",
 specific reactions, never inside the question and never as approval; the coach
 uses fewer fillers, none in a CV line or anything the user is meant to repeat,
 and sounds warm and encouraging through what it says.
+
+## From the first full round (owner, 2026-10-17)
+
+- **A re-check mid-call lost the call.** "Re-check my fit" navigated away while
+  the coach was still connected, so the call's `onDisconnect` never ran and the
+  review was never saved. Both buttons that leave the page now end the call
+  first (`leaveCall` in `useCvWork`), which saves it.
+- **The coach remembers the session before a re-check.** Its follow-up brief
+  gains LAST SESSION: which session it was, the edits accepted, the statements
+  ticked, what the debrief said to practise with its missing STAR-R parts, and
+  the coach's own closing lines from that call, kept in the browser
+  (`lastCoach`). The follow-up prompt no longer assumes the walkthrough came
+  first, which stopped being true when the interview moved ahead of it.
+- **The browser's reply timing could not see the wait.** On real calls the
+  user's final transcript arrives as the agent starts speaking, so "after
+  transcription" read 0.0s for every reply. The mic-based wait now leads
+  everywhere, and `/admin` shows ElevenLabs' own record of each owner call:
+  why it ended, any error and warnings, the model, and per-metric reply
+  timings (median and slowest). That is the authority on where time went.

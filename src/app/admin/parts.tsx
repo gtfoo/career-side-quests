@@ -125,12 +125,18 @@ export function ElevenLabsEval({ analysis, names }: { analysis: CallAnalysis | n
     return <span className="text-[13px] text-[var(--color-muted)]">Not available — this call ran on a zero-retention agent, or ElevenLabs could not be reached.</span>;
   }
   if (analysis.status !== "done" || !analysis.criteria.length) {
-    return <span className="text-[13px] text-[var(--color-muted)]">ElevenLabs is still analysing this call ({analysis.status}). Refresh in a minute.</span>;
+    return (
+      <div className="flex flex-col gap-3">
+        <CallHealth analysis={analysis} />
+        <span className="text-[13px] text-[var(--color-muted)]">ElevenLabs is still analysing this call ({analysis.status}). Refresh in a minute.</span>
+      </div>
+    );
   }
   const passed = analysis.criteria.filter((c) => c.result === "success").length;
   const judged = analysis.criteria.filter((c) => c.result !== "unknown").length;
   return (
     <div className="flex flex-col gap-3">
+      <CallHealth analysis={analysis} />
       <Stat value={`${passed}/${judged}`} label="criteria met (unknowns excluded)" warn={passed < judged} />
       {analysis.summary && <p className="text-[13px] text-[var(--color-muted)]">{analysis.summary}</p>}
       {analysis.criteria.map((c) => (
@@ -149,6 +155,57 @@ export function ElevenLabsEval({ analysis, names }: { analysis: CallAnalysis | n
               <span>{d.value === null || d.value === "" ? "—" : String(d.value)}</span>
             </div>
           ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The median of a list, or null. */
+function median(xs: number[]): number | null {
+  if (!xs.length) return null;
+  const s = [...xs].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
+}
+
+/**
+ * How the call went, from ElevenLabs' side: why it ended (a call that ends
+ * after one exchange is a failure to explain, not a short conversation), and
+ * where each reply's time went, per metric, median and slowest.
+ */
+function CallHealth({ analysis }: { analysis: CallAnalysis }) {
+  const { ended, turns } = analysis;
+  const names = [...new Set(turns.flatMap((t) => Object.keys(t.metrics)))].sort();
+  const llms = [...new Set(turns.map((t) => t.llm).filter(Boolean))];
+  const badEnd = ended.error || (ended.reason && !/client|user|end_call|agent ended|hang/i.test(ended.reason));
+  return (
+    <div className="flex flex-col gap-1.5 text-[13px]">
+      <span className={badEnd ? "text-[var(--color-block)]" : "text-[var(--color-muted)]"}>
+        Ended: {ended.reason || "unknown"}
+        {ended.durationSecs !== null ? ` · ${ended.durationSecs}s` : ""}
+        {ended.error ? ` · error: ${ended.error}` : ""}
+        {llms.length ? ` · model: ${llms.join(", ")}` : ""}
+        {turns.some((t) => t.interrupted) ? ` · ${turns.filter((t) => t.interrupted).length} reply(s) interrupted` : ""}
+      </span>
+      {ended.warnings.map((w, i) => (
+        <span key={i} className="text-[var(--color-gap)]">Warning: {w}</span>
+      ))}
+      {names.length > 0 && (
+        <div className="grid grid-cols-[260px_90px_90px] gap-x-3 font-mono text-[11px] text-[var(--color-muted)]">
+          <span className="text-[var(--color-faint)]">reply timing (ElevenLabs)</span>
+          <span className="text-[var(--color-faint)]">median</span>
+          <span className="text-[var(--color-faint)]">slowest</span>
+          {names.map((n) => {
+            const xs = turns.map((t) => t.metrics[n]).filter((x): x is number => x !== undefined);
+            return (
+              <div key={n} className="contents">
+                <span>{n.replace(/^convai_/, "")}</span>
+                <span>{median(xs)?.toFixed(2)}s</span>
+                <span>{Math.max(...xs).toFixed(2)}s</span>
+              </div>
+            );
+          })}
         </div>
       )}
     </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useConversationClientTool } from "@elevenlabs/react";
+import { useConversationClientTool, useConversationControls, useConversationStatus } from "@elevenlabs/react";
 import * as local from "@/lib/store/local";
 import type { ReadResult } from "../ReadScreen";
 import type { Caption } from "../voice/Transcript";
@@ -32,6 +32,8 @@ export function useCvWork(
   type Spoken = { id: string; quote: string; requirementId?: string; ticked: boolean };
   const [spoken, setSpoken] = useState<Spoken[]>([]);
   const [focusEdit, setFocusEdit] = useState<string | null>(null);
+  const { status } = useConversationStatus();
+  const { endSession } = useConversationControls();
   useEffect(() => {
     const saved = local.load();
     if (saved?.cvEdits?.readKey === readKey) setEdits(saved.cvEdits.edits);
@@ -112,7 +114,21 @@ export function useCvWork(
   // until the read itself.
   const accepted = edits.filter((e) => e.status === "accepted");
   const ticked = spoken.filter((x) => x.ticked).map((x) => x.quote);
-  function recheck() {
+  // The coach often asks for a re-check mid-call. Leaving the page then tore
+  // the call down without its onDisconnect, so the call was never saved — the
+  // owner's first full review was lost that way (2026-10-17). End it first:
+  // onDisconnect saves the transcript (keepalive) and the last-session note.
+  async function leaveCall() {
+    if (status !== "connected") return;
+    try {
+      await endSession();
+    } catch {
+      /* already ending */
+    }
+    await new Promise((r) => setTimeout(r, 400));
+  }
+
+  async function recheck() {
     const saved = local.load();
     const docs = saved?.docs ?? [];
     if (!docs.length || (!accepted.length && !ticked.length)) return;
@@ -143,6 +159,7 @@ export function useCvWork(
       rerun: true,
       recheck: { target: read.target, previous, spoken: ticked },
     });
+    await leaveCall();
     window.location.assign("/");
   }
 
@@ -153,7 +170,7 @@ export function useCvWork(
     const saved = local.load();
     setVersions(saved?.originalDocs ? (saved.cvVersions?.length ?? 0) : 0);
   }, [readKey]);
-  function restoreOriginal() {
+  async function restoreOriginal() {
     const saved = local.load();
     if (!saved?.originalDocs) return;
     const previous = Object.fromEntries(a.matches.map((m) => [m.requirementId, m.level]));
@@ -165,6 +182,7 @@ export function useCvWork(
       rerun: true,
       recheck: { target: read.target, previous, spoken: ticked },
     });
+    await leaveCall();
     window.location.assign("/");
   }
 

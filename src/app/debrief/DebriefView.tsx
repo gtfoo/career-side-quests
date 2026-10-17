@@ -14,6 +14,7 @@ import { Track, type ReadResult } from "../ReadScreen";
 import { STAR_PARTS, clock, delivery, LONG_ANSWER_SECONDS, type Debrief, type Delivery, type Star, type StarPart, type ValidatedFinding } from "@/lib/pipeline/debrief";
 import { CvPanel } from "../coach/CvPanel";
 import { KeepTray, useCvWork } from "../coach/useCvWork";
+import { rememberCoach } from "../coach/CoachRoom";
 import { Orb } from "../voice/Orb";
 import { CallClock, COACH_CLOCK, COACH_SHORT_CLOCK, ShortRoundSwitch, useShortRound } from "../voice/CallClock";
 import { VoiceConsent } from "../voice/VoiceConsent";
@@ -59,14 +60,15 @@ export function DebriefView({ signedIn }: { signedIn: boolean }) {
   return (
     <ConversationProvider
       {...log.handlers}
-      onDisconnect={() =>
+      onDisconnect={() => {
         keep("call", `review|${new Date().toISOString()}`, {
           mode: "debrief",
           interviewEndedAt: state.interview!.endedAt,
           captions: log.latest.current,
           conversationId: log.conversation.current,
-        })
-      }
+        });
+        rememberCoach("review", log.latest.current);
+      }}
     >
       <VoiceClock heard={log.heard} />
       <View read={state.read} interview={state.interview} captions={log.captions} signedIn={signedIn} />

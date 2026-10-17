@@ -22,7 +22,63 @@ export type ReadForVoice = {
   candidateText?: string;
   /** On a re-check: each requirement's level before it. The coach follows up instead of starting over. */
   previous?: Record<string, number>;
+  /** On a re-check: what the coaching session before it covered. From the browser; fenced as data. */
+  lastSession?: LastSession;
 };
+
+/**
+ * The coach's memory of the session before a re-check (owner, 2026-10-17).
+ * Built in the browser from what it already holds — nothing new is stored
+ * on the server — and rendered here as fenced data, like every other line
+ * that comes from the user.
+ */
+export type LastSession = {
+  kind: "review" | "walkthrough";
+  /** The coach's last lines in that call: where it named what to practise. */
+  closing: string[];
+  /** CV edits accepted at the re-check. */
+  edits: Array<{ original: string; proposed: string }>;
+  /** Statements the user ticked as evidence. */
+  ticked: string[];
+  /** The interview debrief, when that session reviewed one. */
+  debrief?: Debrief;
+};
+
+function lastSessionLines(read: ReadForVoice): string[] {
+  const s = read.lastSession;
+  if (!s) return [];
+  const byId = new Map(read.target.requirements.map((r) => [r.id, r]));
+  const lines = [
+    "",
+    `LAST SESSION (${s.kind === "review" ? "you reviewed their mock interview with them" : "the CV walkthrough"}):`,
+  ];
+  const edits = (s.edits ?? []).slice(0, 6);
+  lines.push(edits.length ? "- CV edits they accepted:" : "- no CV edits accepted");
+  for (const e of edits) lines.push(`  ${fence(String(e.original ?? ""), 120)} -> ${fence(String(e.proposed ?? ""), 160)}`);
+  const ticked = (s.ticked ?? []).slice(0, 6);
+  if (ticked.length) {
+    lines.push("- statements they ticked to count as evidence:");
+    for (const t of ticked) lines.push(`  ${fence(String(t), 160)}`);
+  }
+  const d = s.debrief;
+  if (s.kind === "review" && d?.findings?.length) {
+    lines.push("- what the interview debrief said to practise:");
+    for (const id of (d.practise ?? []).slice(0, 3)) {
+      const f = d.findings.find((x) => x.requirementId === id);
+      if (!f) continue;
+      const missing = f.star ? STAR_PARTS.filter((p) => !f.star![p]) : [];
+      lines.push(
+        `  ${id} ${byId.get(id)?.text ?? f.requirement}: ${f.covered ? `level ${f.spokenLevel} of 3 out loud` : "not reached"}${missing.length ? `; STAR-R missing: ${missing.join(", ")}` : ""}`,
+      );
+    }
+  }
+  const closing = (s.closing ?? []).slice(-3);
+  if (closing.length) {
+    lines.push("- how you closed that call (your own last lines):");
+    for (const c of closing) lines.push(`  ${fence(String(c), 240)}`);
+  }
+  return lines;
+}
 
 /** Longest CV the coach is given. A one- or two-page CV is well under this. */
 const CV_MAX = 15000;
@@ -121,7 +177,7 @@ export function coachBrief(read: ReadForVoice): Record<string, string> {
   const sinceRecheck = prev
     ? [
         "",
-        "SINCE THE RE-CHECK (they already did the walkthrough, edited their CV and re-checked):",
+        "SINCE THE RE-CHECK (they had a coaching session with you, edited their CV and re-checked):",
         ...(moved.length
           ? moved.map((m) => `- ${m.r.id} ${m.r.text}: level ${m.from} -> ${m.to}`)
           : ["- no level changed"]),
@@ -142,6 +198,7 @@ export function coachBrief(read: ReadForVoice): Record<string, string> {
     "ALL REQUIREMENTS (id | required? | level 0-3 | requirement):",
     ...all,
     ...sinceRecheck,
+    ...(prev ? lastSessionLines(read) : []),
   ].join("\n");
 
   return {
@@ -149,8 +206,8 @@ export function coachBrief(read: ReadForVoice): Record<string, string> {
     opening: !prev
       ? `Hi, I'm your AI coach. I've gone through your CV against the ${target.title} role, and two things really decide this one. Want to go through them?`
       : up
-        ? `Welcome back. Your re-check moved ${up === 1 ? "one requirement" : `${up} requirements`} up. Want to practise saying it in the mock interview next, or is there something else on your CV to fix first?`
-        : "Welcome back. The re-check didn't move anything this time. Want to look at why, or go practise the interview?",
+        ? `Welcome back. Your re-check moved ${up === 1 ? "one requirement" : `${up} requirements`} up.${read.lastSession?.closing?.length ? " And we left off on one thing to practise. Want to pick that up, or go straight to another mock interview?" : " Want to practise saying it in the mock interview next, or is there something else on your CV to fix first?"}`
+        : `Welcome back. The re-check didn't move anything this time.${read.lastSession?.closing?.length ? " We can look at why, or pick up the thing we left off on. Which would you like?" : " Want to look at why, or go practise the interview?"}`,
     role_title: target.title,
     company: target.company ?? "the company",
     brief,

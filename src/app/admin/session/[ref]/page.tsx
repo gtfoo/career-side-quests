@@ -5,7 +5,7 @@ import { keptFor, owner } from "@/lib/evals/owner";
 import { sessions } from "@/lib/evals/free";
 import { listRuns } from "@/lib/store/evalRuns";
 import { pct } from "@/lib/evals/metrics";
-import { stamp } from "@/lib/voice/timing";
+import { stamp, waitOf } from "@/lib/voice/timing";
 import { AutoRefresh, RunButton } from "../../controls";
 import { Card, ElevenLabsEval, RunCard, Stat, agreementLine } from "../../parts";
 import { callAnalysis } from "@/lib/voice/elevenlabs";
@@ -67,7 +67,7 @@ export default async function AdminSession({ params }: { params: Promise<{ ref: 
         <Card title="Rule-check leads">
           <Stat value={`${s.leads.length}`} label="lines to look at" warn={s.leads.length > 0} />
         </Card>
-        <Card title="Reply time">
+        <Card title="Reply wait (after you stopped speaking)">
           <span className="text-[13px]">
             Interviewer: {s.interviewLatency ? `median ${s.interviewLatency.median.toFixed(1)}s, slowest ${s.interviewLatency.max.toFixed(1)}s` : "not timed"}
           </span>
@@ -119,7 +119,7 @@ export default async function AdminSession({ params }: { params: Promise<{ ref: 
             <p key={t.id} className={`text-[13px] leading-relaxed ${flagged ? "bg-[var(--color-gap)]/10 px-1" : ""} ${t.role === "agent" ? "text-[var(--color-muted)]" : ""}`}>
               <span className="font-mono text-[10px] text-[var(--color-faint)]">
                 [{stamp(t.t)}] {t.role === "user" ? "candidate" : "interviewer"}
-                {t.afterText !== undefined ? ` · ${t.afterText.toFixed(1)}s` : ""}
+                {waitOf(t) !== undefined ? ` · ~${waitOf(t)!.toFixed(1)}s wait` : ""}
                 {flagged ? " · LEAD" : ""}
               </span>{" "}
               {t.text}
@@ -137,7 +137,7 @@ export default async function AdminSession({ params }: { params: Promise<{ ref: 
               <p key={i} className={`text-[13px] leading-relaxed ${flagged ? "bg-[var(--color-gap)]/10 px-1" : ""} ${c.role === "agent" ? "text-[var(--color-muted)]" : ""}`}>
                 <span className="font-mono text-[10px] text-[var(--color-faint)]">
                   [{stamp(c.at)}] {c.role === "user" ? "candidate" : "coach"}
-                  {c.afterText !== undefined ? ` · ${c.afterText.toFixed(1)}s` : ""}
+                  {waitOf(c) !== undefined ? ` · ~${waitOf(c)!.toFixed(1)}s wait` : ""}
                   {flagged ? " · LEAD" : ""}
                 </span>{" "}
                 {c.text}
