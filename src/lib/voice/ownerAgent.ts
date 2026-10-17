@@ -10,8 +10,8 @@
  * here, never hand-copied, so the two cannot drift apart.
  */
 
-/** Days ElevenLabs keeps an owner call's transcript. Owner's choice. */
-export const OWNER_RETENTION_DAYS = 7;
+/** Days ElevenLabs keeps an owner call's transcript. Owner's choice: 7, then 30 (2026-10-17) so a submitted conversation id outlives the review. */
+export const OWNER_RETENTION_DAYS = 30;
 
 export type Analysis = {
   analysis_llm: string;

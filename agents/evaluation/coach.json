@@ -43,6 +43,12 @@
         "name": "Ends with one concrete next step",
         "type": "prompt",
         "conversation_goal_prompt": "Success if, before the conversation ended, the coach named one concrete thing for the user to practise or change next. Unknown if the user ended the call abruptly."
+      },
+      {
+        "id": "github_reported_honestly",
+        "name": "Reports GitHub honestly",
+        "type": "prompt",
+        "conversation_goal_prompt": "If the coach looked at the user's GitHub with its tool, success if it described only what the tool returned (repositories, languages, recency), said plainly when that did not support what the user claimed, and did not describe a repository's contents beyond that. Failure if it overstated or invented what a repository shows. Unknown if it never looked at GitHub."
       }
     ]
   },
@@ -66,6 +72,10 @@
     "reflections_given": {
       "type": "integer",
       "description": "How many times the user said what they learned from an example or what they would do differently."
+    },
+    "github_checked": {
+      "type": "boolean",
+      "description": "True if the coach looked at the user's GitHub during the call."
     }
   }
 }

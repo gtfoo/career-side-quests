@@ -23,7 +23,7 @@ date.
       consent at the point of upload, not a footnote; a retention limit (reads
       expire at 180 days, `kept` rows never do); the export and delete path;
       whether the droplet's backups now hold CVs; the owner agents, which ElevenLabs
-      keeps for 7 days with GPT-5 judging them (2026-10-16); ElevenLabs and model-provider
+      keeps for 30 days with GPT-5 judging them (2026-10-16); ElevenLabs and model-provider
       terms for stored transcripts; and whether the repo going public would
       expose any eval data committed to it (keep eval data out of git either
       way).

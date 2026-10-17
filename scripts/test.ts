@@ -73,6 +73,7 @@ import { OWNER_RETENTION_DAYS, labOf, ownerVariant, type Analysis } from "../src
 import { cleanCaption } from "../src/lib/voice/captions";
 import { applyEdits, checkEdit, cvOnly, locate, spokenNumbers, toMarkdown, type CvEdit } from "../src/lib/voice/cvEdit";
 import { mayTrainOnInput } from "../src/lib/llm";
+import { PRODUCT } from "../src/config/product";
 import type {
   JobTarget,
   ProjectBrief,
@@ -1513,7 +1514,17 @@ function voiceTests() {
     const note = JSON.parse(readFileSync(join("agents", "tools", "note_evidence.json"), "utf8"));
     ok("and the note-evidence tool", room.includes(`"${note.name}"`) && note.expects_response === true);
     const coachCfg = JSON.parse(readFileSync(join("agents", "coach.json"), "utf8"));
-    ok("the coach is given all three tools", coachCfg.conversation_config.agent.prompt.tool_ids.length === 3);
+    const toolIds = coachCfg.conversation_config.agent.prompt.tool_ids as string[];
+    check("the coach is given its four tools", toolIds, ["@tool:focus_requirement", "@tool:propose_cv_edit", "@tool:note_evidence", "@tool:check_github"]);
+
+    // check_github runs on ElevenLabs' side, calling this server, which calls
+    // GitHub: the one tool that is not the browser.
+    const gh = JSON.parse(readFileSync(join("agents", "tools", "check_github.json"), "utf8"));
+    check("check_github is a webhook tool", gh.type, "webhook");
+    ok("it calls this app's own host", new URL(gh.api_schema.url).host === PRODUCT.host);
+    check("its secret is a reference, never a value in the repo", gh.api_schema.request_headers["x-tool-secret"], "@secret:voice_tool");
+    check("and it sends GitHub nothing but a username", Object.keys(gh.api_schema.request_body_schema.properties), ["username"]);
+    ok("the coach is told what it shows is not on their CV", /What it shows is not on their CV/.test(coachCfg.conversation_config.agent.prompt.prompt));
     ok("which waits for its answer, so a refused edit reaches the coach", edit.expects_response === true);
   }
 
@@ -1960,8 +1971,38 @@ async function evalRunTests() {
   check("another account cannot see a run", runs.getRun("stranger", id), null);
 }
 
+/**
+ * The webhook ElevenLabs calls for check_github. No GitHub call is made: the
+ * cases stop at the secret, or at a missing username.
+ */
+async function toolRouteTests() {
+  section("check_github answers only ElevenLabs, proven by the shared secret");
+  const keys = ["VOICE_ENABLED", "ELEVENLABS_API_KEY", "ELEVENLABS_TRAINING_OPTED_OUT", "VOICE_TOOL_SECRET"] as const;
+  const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+  Object.assign(process.env, { VOICE_ENABLED: "1", ELEVENLABS_API_KEY: "test", ELEVENLABS_TRAINING_OPTED_OUT: "true", VOICE_TOOL_SECRET: "s3cret-value" });
+  const { POST } = await import("../src/app/api/voice/tools/github/route");
+  const req = (secret: string | null, body: unknown) =>
+    new Request("http://x/api/voice/tools/github", {
+      method: "POST",
+      headers: { "content-type": "application/json", ...(secret === null ? {} : { "x-tool-secret": secret }) },
+      body: JSON.stringify(body),
+    });
+  check("no secret: not found", (await POST(req(null, { username: "octocat" }))).status, 404);
+  check("a wrong secret: not found", (await POST(req("s3cret-valuX", { username: "octocat" }))).status, 404);
+  const empty = await POST(req("s3cret-value", {}));
+  check("the right secret is let through", empty.status, 200);
+  ok("and a missing username is something the coach can say", /Ask them for their GitHub username/.test(((await empty.json()) as { message: string }).message));
+  delete process.env.VOICE_TOOL_SECRET;
+  check("with no secret configured on the server, nothing gets through", (await POST(req("s3cret-value", { username: "octocat" }))).status, 404);
+  for (const k of keys) {
+    if (saved[k] === undefined) delete process.env[k];
+    else process.env[k] = saved[k];
+  }
+}
+
 quickTests()
   .then(() => evalRunTests())
+  .then(() => toolRouteTests())
   .then(() => voiceTests())
   .then(() => debriefTests())
   .then(() => reportTests())

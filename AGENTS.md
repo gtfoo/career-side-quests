@@ -31,7 +31,7 @@ still applies unless a section here says otherwise. Decisions made for the fork:
   replaces them, and the debrief page deletes them on request.
   **Owner mode is the exception to all of this** (2026-10-16): for accounts on
   `KEEP_DATA_FOR`, reads, CVs and transcripts are kept on the server, and calls
-  run on owner copies of the agents that ElevenLabs keeps for 7 days to
+  run on owner copies of the agents that ElevenLabs keeps for 30 days to
   evaluate them (`src/lib/voice/ownerAgent.ts`). Everyone else's calls stay
   zero-retention. Never route a non-allowlisted account to an owner agent.
 - **The flow is read → interview → coach review** (owner, 2026-10-15). The

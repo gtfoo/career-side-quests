@@ -144,7 +144,7 @@ what reaches the screen**:
   Zero-retention is per agent, not per user, so the allowlisted owner gets
   their own copy of each agent (`<agent>_owner` in `agents/ids.json`), derived
   in code from the shared config (`src/lib/voice/ownerAgent.ts`) so the
-  prompts cannot drift. Those copies keep the transcript for 7 days, record no
+  prompts cannot drift. Those copies keep the transcript for 30 days, record no
   audio, and run ElevenLabs' post-call **success evaluation and data
   collection** from `agents/evaluation/`: eight criteria for the interviewer
   (no mid-interview feedback, no protected characteristics, probes vague
@@ -241,3 +241,22 @@ and the page enforces the shorter limit itself (`CallClock` with
 `endAtLimit`), because the agents' own cut-off is set for the full round. The
 debrief scores the one question asked, and the stored interview is marked
 `short`.
+
+## check_github: a webhook tool to a third-party API (2026-10-17)
+
+The coach's fourth tool, and the only one that is not the browser. When the
+user points to their GitHub ("it's on my GitHub", "check my repo"), the agent
+calls `check_github` (`agents/tools/check_github.json`), a **webhook tool**:
+ElevenLabs POSTs `{ username }` to `/api/voice/tools/github`, which reads the
+public GitHub API through the same `readGithub()` the read uses and returns its
+deliberately unflattering summary (each original repository's languages by
+share of code, size, recency). The coach says what it shows, including when it
+does not support the claim, and helps put real evidence on the CV.
+
+The caller is ElevenLabs, not a signed-in browser, so the route proves the
+caller with a shared secret: `VOICE_TOOL_SECRET` on the server, stored once as
+an ElevenLabs **workspace secret** by `push-agents` and sent as the
+`x-tool-secret` header. The repo holds only the reference (`@secret:voice_tool`)
+and, after the first push, the secret's id. Without the secret the route is a
+404, because it would otherwise be an open GitHub proxy; it is also rate
+limited. Only public data passes in either direction, and nothing is stored.

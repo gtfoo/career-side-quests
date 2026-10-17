@@ -1,0 +1,24 @@
+{
+  "type": "webhook",
+  "name": "check_github",
+  "description": "Look at the user's public GitHub: their original repositories, each one's languages by share of code, size and when it was last worked on. Call it when they point to their GitHub or to a project there as evidence (\"it's on my GitHub\", \"check my repo\"), or when their CV lists a GitHub profile and a skill is in question. Report what it shows plainly, including when it does not support what they said (a project that is mostly JavaScript does not show Python). It is public data only and costs nothing.",
+  "response_timeout_secs": 20,
+  "api_schema": {
+    "url": "https://eleven-labs-interview.gtfoo.com/api/voice/tools/github",
+    "method": "POST",
+    "request_headers": {
+      "x-tool-secret": "@secret:voice_tool"
+    },
+    "request_body_schema": {
+      "type": "object",
+      "description": "Whose GitHub to look at.",
+      "properties": {
+        "username": {
+          "type": "string",
+          "description": "Their GitHub username or profile URL, as they said it or as it appears on their CV. Ask for it if you do not have it."
+        }
+      },
+      "required": ["username"]
+    }
+  }
+}

@@ -51,23 +51,47 @@ function variants(key: string, file: string, raw: Record<string, unknown>) {
 }
 
 type Ids = Record<string, string>;
-type Store = { agents: Record<string, string>; tools: Record<string, string> };
+type Store = { agents: Record<string, string>; tools: Record<string, string>; secrets: Record<string, string> };
 
 function load(): Store {
   try {
     const raw = JSON.parse(readFileSync(IDS, "utf8")) as Record<string, unknown>;
-    const { tools, ...agents } = raw;
+    const { tools, secrets, ...agents } = raw;
     return {
       agents: agents as Ids,
       tools: (tools as Record<string, string>) ?? {},
+      secrets: (secrets as Record<string, string>) ?? {},
     };
   } catch {
-    return { agents: {}, tools: {} };
+    return { agents: {}, tools: {}, secrets: {} };
   }
 }
 
 function save(s: Store) {
-  writeFileSync(IDS, JSON.stringify({ ...s.agents, tools: s.tools }, null, 2) + "\n");
+  const secrets = Object.keys(s.secrets).length ? { secrets: s.secrets } : {};
+  writeFileSync(IDS, JSON.stringify({ ...s.agents, tools: s.tools, ...secrets }, null, 2) + "\n");
+}
+
+/**
+ * Workspace secrets a tool sends as a header ("@secret:<name>"). Only the id
+ * is recorded; the value comes from the environment once, when the secret is
+ * first created, and never touches the repo:
+ *   voice_tool <- VOICE_TOOL_SECRET, the same value as on the server.
+ * To rotate one, delete its id from agents/ids.json and push again.
+ */
+const SECRET_ENV: Record<string, string> = { voice_tool: "VOICE_TOOL_SECRET" };
+
+async function ensureSecrets(s: Store, names: string[]) {
+  for (const name of names) {
+    if (s.secrets[name]) continue;
+    const env = SECRET_ENV[name];
+    const value = env ? process.env[env] : undefined;
+    if (!value) throw new Error(`secret "${name}" is not in ElevenLabs yet — set ${env ?? "its env var"} for this push`);
+    const out = await call("POST", "/secrets", { type: "new", name, value });
+    s.secrets[name] = out.secret_id as string;
+    save(s);
+    console.log(`secret ${name}  created  ${s.secrets[name]}`);
+  }
 }
 
 async function call(method: string, path: string, body: unknown) {
@@ -83,11 +107,16 @@ async function call(method: string, path: string, body: unknown) {
   return JSON.parse(text) as Record<string, unknown>;
 }
 
-/** Replace "@agent:x" / "@tool:x" strings anywhere in the config. */
+/** Replace "@agent:x" / "@tool:x" / "@secret:x" strings anywhere in the config. */
 function resolve(node: unknown, s: Store): unknown {
   if (typeof node === "string") {
-    const m = /^@(agent|tool):(.+)$/.exec(node);
+    const m = /^@(agent|tool|secret):(.+)$/.exec(node);
     if (!m) return node;
+    if (m[1] === "secret") {
+      const id = s.secrets[m[2]!];
+      if (!id) throw new Error(`unresolved ${node} — no such secret`);
+      return { secret_id: id };
+    }
     const id = m[1] === "agent" ? s.agents[m[2]!] : s.tools[m[2]!];
     if (!id) throw new Error(`unresolved ${node} — push it first`);
     return id;
@@ -109,7 +138,9 @@ async function main() {
   const s = load();
 
   for (const f of readdirSync(join(DIR, "tools")).filter((f) => f.endsWith(".json"))) {
-    const config = JSON.parse(readFileSync(join(DIR, "tools", f), "utf8"));
+    const text = readFileSync(join(DIR, "tools", f), "utf8");
+    await ensureSecrets(s, [...text.matchAll(/"@secret:([\w-]+)"/g)].map((m) => m[1]!));
+    const config = resolve(JSON.parse(text), s) as Record<string, unknown>;
     const name = config.name as string;
     if (s.tools[name]) {
       await call("PATCH", `/tools/${s.tools[name]}`, { tool_config: config });

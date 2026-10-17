@@ -32,7 +32,7 @@ export default async function AdminSession({ params }: { params: Promise<{ ref: 
   const leadAt = new Set(s.leads.map((h) => `${h.where}|${h.text}`));
   const findings = s.debrief?.findings ?? [];
   // ElevenLabs' own evaluation, for calls made on the owner's agents. Fetched
-  // live: it is ElevenLabs' record, kept there for 7 days, not ours.
+  // live: it is ElevenLabs' record, kept there for OWNER_RETENTION_DAYS days, not ours.
   const [interviewEval, ...reviewEvals] = await Promise.all(
     [s.interview.payload.conversationId, ...s.reviews.map((r) => r.payload.conversationId)].map((id) =>
       id ? callAnalysis(id) : Promise.resolve(undefined),
