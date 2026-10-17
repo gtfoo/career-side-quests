@@ -14,6 +14,7 @@ import * as local from "@/lib/store/local";
 import { PRODUCT } from "@/config/product";
 import { readFilename } from "@/lib/filename";
 import { decisiveRequirements } from "@/lib/pipeline/aggregate";
+import { interviewPlan } from "@/lib/voice/brief";
 import { QuestCard } from "./QuestCard";
 import { usePrintable } from "./usePrintable";
 
@@ -253,24 +254,31 @@ export function ReadScreen({
             Save as PDF
           </button>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="flex items-center gap-[5px]">
-            {(["D0", "D1", "D2", "D3", "D4"] as const).map((d) => (
-              <i
-                key={d}
-                className={`block w-[26px] ${
-                  d === a.distance
-                    ? "h-[9px] bg-[var(--color-ink)]"
-                    : "h-[5px] bg-[var(--color-rule)]"
-                }`}
-              />
-            ))}
-          </span>
-          <span className="font-mono text-xs text-[var(--color-muted)]">
-            Distance <b className="text-[var(--color-ink)]">{a.distance}</b> —{" "}
-            {DISTANCE_COPY[a.distance]}
-          </span>
+        {/* The headline in one line; the detail is in the full read below. */}
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <span className={`font-serif text-2xl font-semibold ${verdict.tone}`}>{verdict.word}</span>
+            <span className="text-sm text-[var(--color-muted)]">
+              {a.matches.filter((m) => m.level >= 3).length} of {a.matches.length} requirements already evidenced ·{" "}
+              {a.carriesOver}% of the bar carries over
+            </span>
+          </p>
+          {/* The one action, above the fold. The panel below says what it is. */}
+          {voiceOn && (
+            <Link
+              href={a.verdict === "long_shot" && !result.previous ? "/coach" : "/interview"}
+              className="border border-[var(--color-ink)] bg-[var(--color-ink)] px-5 py-2.5 font-mono text-[12px] uppercase tracking-wider text-[var(--color-paper)] hover:opacity-85"
+            >
+              {a.verdict === "long_shot" && !result.previous ? "Work on your CV first →" : "Practise the interview →"}
+            </Link>
+          )}
         </div>
+        {a.eligibility.note && !a.eligibility.clear && (
+          <p className="border-l-[3px] border-[var(--color-block)] bg-[var(--color-block)]/8 p-3 text-sm">
+            <span className="mr-2 font-mono text-[10px] uppercase tracking-wider text-[var(--color-block)]">Eligibility · blocked</span>
+            {a.eligibility.note}
+          </p>
+        )}
       </header>
 
       {/* --------------------------------------------------- what decides it */}
@@ -333,48 +341,57 @@ export function ReadScreen({
             .
           </p>
         )}
-        {voiceOn && (
-          // The interview comes first (owner, 2026-10-15): it finds what the
-          // CV leaves out under real pressure, and the coach's review then
-          // works on the answers and the CV together. The walkthrough stays
-          // for whoever has not applied yet — and leads on a long shot, where
-          // the CV is the problem and an interview is practice at hearing no.
-          <div className="flex flex-wrap items-center gap-3">
-            {a.verdict === "long_shot" && !result.previous ? (
-              <>
-                <Link href="/coach" className="border border-[var(--color-ink)] bg-[var(--color-ink)] px-4 py-2 font-mono text-[11px] uppercase tracking-wider text-[var(--color-paper)] hover:opacity-85">
-                  Work on your CV with a coach
-                </Link>
-                <Link href="/interview" className="border border-[var(--color-ink)] px-4 py-2 font-mono text-[11px] uppercase tracking-wider hover:bg-[var(--color-ink)]/5">
-                  Practise the interview anyway
-                </Link>
-                <span className="text-sm text-[var(--color-muted)]">
-                  At this distance the CV is what to fix first.
-                </span>
-              </>
-            ) : (
-              <>
-                <Link href="/interview" className="border border-[var(--color-ink)] bg-[var(--color-ink)] px-4 py-2 font-mono text-[11px] uppercase tracking-wider text-[var(--color-paper)] hover:opacity-85">
-                  Practise the interview
-                </Link>
-                <Link href="/coach" className="border border-[var(--color-ink)] px-4 py-2 font-mono text-[11px] uppercase tracking-wider hover:bg-[var(--color-ink)]/5">
-                  {result.previous ? "Back to the coach" : "Work on your CV first"}
-                </Link>
-                <span className="text-sm text-[var(--color-muted)]">
-                  {result.previous
-                    ? "Your CV is updated. Rehearse saying it to a hiring manager."
-                    : "A mock call with the hiring manager, then your coach reviews your answers and your CV with you."}
-                </span>
-              </>
-            )}
-          </div>
-        )}
       </section>
+
+      {/* ---------------------------------------------------- the next step */}
+      {voiceOn && (
+        <NextStep
+          result={result}
+          decisive={decisive}
+          longShot={a.verdict === "long_shot" && !result.previous}
+        />
+      )}
+
+      {/* -------------------------------------------------- the full read */}
+      {/* Collapsed by default (owner, 2026-10-17): the full scorecard right
+          after a read was too much at once, and the next step is the
+          interview. Save as PDF opens every <details> first, so the file
+          still carries all of it. */}
+      <details className="group border-t border-[var(--color-rule)] pt-6">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-4">
+          <span className="flex flex-col gap-1">
+            <span className="font-serif text-2xl font-semibold">The full read</span>
+            <span className="text-sm text-[var(--color-muted)]">
+              The verdict in detail, every requirement with its evidence and pushback, and what to do about each gap.
+            </span>
+          </span>
+          <span className="shrink-0 font-mono text-[11px] uppercase tracking-wider text-[var(--color-faint)] group-open:hidden">Show ▾</span>
+          <span className="hidden shrink-0 font-mono text-[11px] uppercase tracking-wider text-[var(--color-faint)] group-open:inline">Hide ▴</span>
+        </summary>
+        <div className="mt-8 flex flex-col gap-10">
 
 
       {/* ------------------------------------------------------- the verdict */}
       <section className="grid grid-cols-[300px_1fr] items-start gap-9">
         <div className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-center gap-3">
+            <span className="flex items-center gap-[5px]">
+              {(["D0", "D1", "D2", "D3", "D4"] as const).map((d) => (
+                <i
+                  key={d}
+                  className={`block w-[26px] ${
+                    d === a.distance
+                      ? "h-[9px] bg-[var(--color-ink)]"
+                      : "h-[5px] bg-[var(--color-rule)]"
+                  }`}
+                />
+              ))}
+            </span>
+            <span className="font-mono text-xs text-[var(--color-muted)]">
+              Distance <b className="text-[var(--color-ink)]">{a.distance}</b> —{" "}
+              {DISTANCE_COPY[a.distance]}
+            </span>
+          </div>
           <div>
             <div className={`font-serif text-5xl font-semibold ${verdict.tone}`}>
               {verdict.word}
@@ -616,6 +633,9 @@ export function ReadScreen({
         </div>
       </section>
 
+        </div>
+      </details>
+
       {/* ----------------------------------------------------- the quests */}
       {Object.keys(briefs).length > 0 && (
         <section className="flex flex-col gap-4">
@@ -680,5 +700,82 @@ export function ReadScreen({
         </div>
       </footer>
     </div>
+  );
+}
+
+/**
+ * The read's one call to action: the mock interview, with what the interview
+ * page used to explain only after you clicked through. The requirements
+ * listed are the interview plan's own (interviewPlan), so this says exactly
+ * what the hiring manager will dig into. On a long shot the CV leads instead:
+ * there the CV is what to fix, and an interview is practice at hearing no.
+ */
+function NextStep({
+  result,
+  decisive,
+  longShot,
+}: {
+  result: ReadResult;
+  decisive: string[];
+  longShot: boolean;
+}) {
+  const byId = new Map(result.target.requirements.map((r) => [r.id, r]));
+  const asked = interviewPlan(result).askedIds;
+  const primary = "border border-[var(--color-ink)] bg-[var(--color-ink)] px-5 py-2.5 font-mono text-[12px] uppercase tracking-wider text-[var(--color-paper)] hover:opacity-85";
+  const secondary = "font-mono text-[11px] uppercase tracking-wider text-[var(--color-muted)] underline decoration-dotted underline-offset-4 hover:text-[var(--color-ink)]";
+  return (
+    <section className="flex flex-col gap-5 border-2 border-[var(--color-ink)] bg-[var(--color-surface)] p-6">
+      <div className="flex flex-col gap-1">
+        <span className="font-mono text-[10px] uppercase tracking-[0.15em] text-[var(--color-faint)]">Your next step</span>
+        <h2 className="font-serif text-2xl font-semibold">
+          {longShot ? "Fix the CV first, then practise the interview" : result.previous ? "Your CV is updated. Now say it out loud." : "Practise the interview"}
+        </h2>
+        <p className="max-w-[64ch] text-sm text-[var(--color-muted)]">
+          A first-round call with Sarah, an AI hiring manager, about fifteen to twenty minutes. She has your CV and this posting, and she won&rsquo;t give feedback until it&rsquo;s over.
+        </p>
+      </div>
+
+      {asked.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--color-faint)]">She&rsquo;ll dig into</span>
+          <ul className="flex flex-col gap-1.5 text-sm">
+            {asked.map((id) => (
+              <li key={id} className="flex items-baseline gap-2">
+                <span className="text-[var(--color-faint)]">·</span>
+                <span>
+                  {byId.get(id)?.text ?? id}
+                  {decisive.includes(id) && (
+                    <span className="ml-2 font-mono text-[10px] uppercase tracking-wider text-[var(--color-gap)]">decides it</span>
+                  )}
+                </span>
+              </li>
+            ))}
+            <li className="flex items-baseline gap-2 text-[var(--color-muted)]">
+              <span className="text-[var(--color-faint)]">·</span>
+              <span>plus your background, why this role, and a little logistics</span>
+            </li>
+          </ul>
+        </div>
+      )}
+
+      <p className="max-w-[64ch] text-sm">
+        Answers that land are specific: the situation, what <em>you</em> did, the result &mdash; and what you learned.
+        Afterwards you get a debrief quoting your own words, then your coach goes through your answers and your CV with you.
+      </p>
+
+      <div className="flex flex-wrap items-center gap-5">
+        {longShot ? (
+          <>
+            <Link href="/coach" className={primary}>Work on your CV with a coach</Link>
+            <Link href="/interview" className={secondary}>Practise the interview anyway</Link>
+          </>
+        ) : (
+          <>
+            <Link href="/interview" className={primary}>Practise the interview →</Link>
+            <Link href="/coach" className={secondary}>{result.previous ? "Back to the coach" : "Or work on your CV first"}</Link>
+          </>
+        )}
+      </div>
+    </section>
   );
 }

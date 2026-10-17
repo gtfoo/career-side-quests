@@ -23,17 +23,20 @@ export default async function Home() {
         </span>
       </header>
 
-      <div className="flex flex-col gap-3 pb-8 pt-6">
-        <h1 className="max-w-[18ch] text-balance font-serif text-5xl font-semibold leading-[1.08]">
-          Where do you actually stand?
-        </h1>
-        <p className="max-w-[54ch] text-[17px] text-[var(--color-muted)]">
-          Tell me the role you&rsquo;re after and what you&rsquo;ve got. You&rsquo;ll
-          get an honest read on the distance, and the shortest route across it.
-        </p>
-      </div>
-
-      <StartForm keeping={keeping} />
+      <StartForm
+        keeping={keeping}
+        intro={
+          <div className="flex flex-col gap-3 pt-6">
+            <h1 className="max-w-[18ch] text-balance font-serif text-5xl font-semibold leading-[1.08]">
+              Where do you actually stand?
+            </h1>
+            <p className="max-w-[54ch] text-[17px] text-[var(--color-muted)]">
+              Tell me the role you&rsquo;re after and what you&rsquo;ve got. You&rsquo;ll
+              get an honest read on the distance, and the shortest route across it.
+            </p>
+          </div>
+        }
+      />
     </main>
   );
 }

@@ -94,7 +94,18 @@ const LINK_FIELDS = [
   { key: "other", label: "Anything else", placeholder: "A talk, a paper, a product" },
 ] as const;
 
-export function StartForm({ keeping = false }: { keeping?: boolean }) {
+export function StartForm({
+  keeping = false,
+  intro,
+}: {
+  keeping?: boolean;
+  /**
+   * The page's opening question. Shown only with the form: once a read exists
+   * it pushed the next step below the fold (owner, 2026-10-17), and only the
+   * browser knows whether one does — the read lives here, not on the server.
+   */
+  intro?: React.ReactNode;
+}) {
   const [mode, setMode] = useState<TargetMode>("posting");
   const [url, setUrl] = useState("");
   const [pasted, setPasted] = useState("");
@@ -385,6 +396,7 @@ export function StartForm({ keeping = false }: { keeping?: boolean }) {
 
   return (
     <div className="flex flex-col gap-8">
+      {intro}
       {restored && (
         <div className="flex flex-wrap items-center justify-between gap-3 border border-[var(--color-rule)] bg-[var(--color-surface)] px-4 py-2.5">
           <span className="text-sm">
