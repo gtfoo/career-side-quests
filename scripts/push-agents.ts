@@ -162,6 +162,13 @@ async function main() {
     if (!agentLlmSafe(llm)) {
       throw new Error(`${file}: llm "${llm}" is not cleared for personal data (see agentLlmSafe)`);
     }
+    // The backups see the same brief and speech. ElevenLabs' own default list
+    // starts with Gemini, so every agent must name its backups, and each must
+    // pass the same gate (found 2026-10-17).
+    const backup = raw.conversation_config?.agent?.prompt?.backup_llm_config as { preference?: string; order?: string[] } | undefined;
+    if (backup?.preference !== "override" || !backup.order?.length || !backup.order.every(agentLlmSafe)) {
+      throw new Error(`${file}: backup_llm_config must override ElevenLabs' default with models agentLlmSafe() clears`);
+    }
     for (const v of variants(key, file, raw)) {
       const config = resolve(v.config, s) as Record<string, unknown>;
       if (s.agents[v.key]) {

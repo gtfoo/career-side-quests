@@ -18,7 +18,12 @@
           "description": "Their GitHub username or profile URL, as they said it or as it appears on their CV. Ask for it if you do not have it."
         }
       },
-      "required": ["username"]
+      "required": [
+        "username"
+      ]
     }
-  }
+  },
+  "pre_tool_speech": "force",
+  "tool_call_sound": "typing",
+  "tool_call_sound_behavior": "always"
 }

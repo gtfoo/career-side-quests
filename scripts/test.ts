@@ -1454,6 +1454,13 @@ function voiceTests() {
     for (const f of files) {
       const a = JSON.parse(readFileSync(join("agents", `${f}.json`), "utf8"));
       ok(`${f}: llm is cleared for personal data`, agentLlmSafe(a.conversation_config.agent.prompt.llm));
+      // ElevenLabs falls back to its own list when the model is slow or fails,
+      // and that list starts with Gemini. Ours replaces it.
+      const backup = a.conversation_config.agent.prompt.backup_llm_config;
+      ok(`${f}: names its own backup models, never ElevenLabs' default list`, backup?.preference === "override" && backup.order.length > 0);
+      ok(`${f}: and every backup is cleared for personal data`, backup.order.every((m: string) => agentLlmSafe(m)));
+      const cascade = a.conversation_config.agent.prompt.cascade_timeout_seconds;
+      ok(`${f}: a stalled first token falls back within seconds`, cascade >= 2 && cascade <= 4);
       ok(`${f}: zero retention mode`, a.platform_settings.privacy.zero_retention_mode === true);
       ok(`${f}: voice not recorded`, a.platform_settings.privacy.record_voice === false);
       ok(`${f}: private — a call needs a server-minted token`, a.platform_settings.auth.enable_auth === true);

@@ -292,3 +292,10 @@ and sounds warm and encouraging through what it says.
   everywhere, and `/admin` shows ElevenLabs' own record of each owner call:
   why it ended, any error and warnings, the model, and per-metric reply
   timings (median and slowest). That is the authority on where time went.
+- **The delay was the LLM.** ElevenLabs' record of the review: ASR ~50 ms and
+  TTS ~70 ms per turn, but the coach's model took 8.9 s and 9.3 s on its first
+  two turns (its whole prompt, transcript and CV included, read cold) and
+  1.8-5.6 s after. Both agents now cascade to a backup after 3 s instead of
+  ElevenLabs' default 4, to backups we name (Claude Haiku 5.5, then GPT-5.4
+  mini), and `focus_requirement` and `check_github` force a few spoken words
+  before the tool runs, so a slow tool turn is not silence.

@@ -11,6 +11,9 @@
         "description": "The requirement id exactly as it appears in the brief, e.g. R3."
       }
     },
-    "required": ["requirement_id"]
-  }
+    "required": [
+      "requirement_id"
+    ]
+  },
+  "pre_tool_speech": "force"
 }

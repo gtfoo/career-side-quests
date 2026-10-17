@@ -79,6 +79,11 @@ still applies unless a section here says otherwise. Decisions made for the fork:
   --confirm` (ids land in `agents/ids.json`). Every agent runs in ElevenLabs'
   zero-retention mode with voice recording off and auth on, on a model
   `agentLlmSafe()` clears — `npm test` fails if a committed config drifts.
+  **Every agent must name its own backup LLMs** (`backup_llm_config`,
+  preference `override`), each cleared by `agentLlmSafe()`. ElevenLabs falls
+  back to its own list when the model is slow or fails, and that list starts
+  with Gemini, so an agent left on the default can send a CV to a provider
+  this app refuses. `push-agents` and `npm test` both enforce it (2026-10-17).
 - **No webhook, and ElevenLabs keeps nothing.** The browser receives every
   transcript line during the call, so the transcript is captured there and sent
   with the read for scoring. No public endpoint, no stored transcript.
