@@ -6,6 +6,10 @@
   "tools": {
     "focus_requirement": "tool_5501m4vwzyn2ej8tsxm46m215aqy",
     "propose_cv_edit": "tool_7401m4x9nf8be9ntdwe9yc4fwxqe",
-    "note_evidence": "tool_1601m4xbm8gwfqvawag8wtb6vf7k"
+    "note_evidence": "tool_1601m4xbm8gwfqvawag8wtb6vf7k",
+    "check_github": "tool_9001m5401a7pfm1axycpx5xs1p98"
+  },
+  "secrets": {
+    "voice_tool": "Ee8F7g1O1jIXNKcyT7VL"
   }
 }
