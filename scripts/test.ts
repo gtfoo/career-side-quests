@@ -1528,6 +1528,23 @@ function voiceTests() {
     ok("which waits for its answer, so a refused edit reaches the coach", edit.expects_response === true);
   }
 
+  section("the voices are expressive, and the interviewer the more human of the two");
+  {
+    const hmA = JSON.parse(readFileSync(join("agents", "hiring-manager.json"), "utf8"));
+    const coachA = JSON.parse(readFileSync(join("agents", "coach.json"), "utf8"));
+    for (const [name, cfg] of [["interviewer", hmA], ["coach", coachA]] as const) {
+      // Audio tags only work on v3; ElevenLabs disables expressive mode on
+      // any other model, and the default is not v3.
+      check(`${name}: on the expressive model`, cfg.conversation_config.tts.model_id, "eleven_v3_conversational");
+      ok(`${name}: expressive mode on`, cfg.conversation_config.tts.expressive_mode === true);
+      ok(`${name}: suggested tags are 1-2 words`, cfg.conversation_config.tts.suggested_audio_tags.every((t: { tag: string }) => t.tag.split(" ").length <= 2));
+    }
+    ok("the interviewer uses everyday fillers", /about one every turn or two/.test(hmA.conversation_config.agent.prompt.prompt));
+    ok("the coach fewer, and never in a line to repeat", /fewer than an interviewer would use/.test(coachA.conversation_config.agent.prompt.prompt) && /Never in a CV line you propose/.test(coachA.conversation_config.agent.prompt.prompt));
+    ok("tone never becomes feedback in the interview", /Never praise or judge an answer through tone/.test(hmA.conversation_config.agent.prompt.prompt));
+    check("a new tag is still kept out of the captions", cleanCaption("[chuckles] Right, so... tell me more."), "Right, so... tell me more.");
+  }
+
   section("captions show what was said, not stage directions");
   check("audio tags are stripped", cleanCaption("[warm] Great. Overall, this is a [direct] stretch."), "Great. Overall, this is a stretch.");
   check("silence placeholders are not a turn", cleanCaption("..."), null);
