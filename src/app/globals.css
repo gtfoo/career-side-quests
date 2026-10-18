@@ -44,8 +44,19 @@
  * utilities). Re-pointing them per media query is ordinary CSS and belongs
  * here, outside it.
  */
+/*
+ * The theme toggle (src/app/ThemeToggle.tsx, owner 2026-10-18) sets
+ * <html data-theme="light|dark">. With no choice made the OS decides, as
+ * before; an explicit choice beats the OS either way. The dark palette is
+ * stated twice because a media query and an attribute selector cannot share
+ * one rule — keep the two copies identical.
+ */
+:root {
+  color-scheme: light;
+}
+
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --color-paper: #0f1512;
     --color-surface: #161d19;
     --color-sunken: #1d2621;
@@ -57,7 +68,22 @@
     --color-carry: #45bfac;
     --color-gap: #dfa24e;
     --color-block: #e87b67;
+    color-scheme: dark;
   }
+}
+
+:root[data-theme="dark"] {
+  --color-paper: #0f1512;
+  --color-surface: #161d19;
+  --color-sunken: #1d2621;
+  --color-ink: #e4eae5;
+  --color-muted: #93a099;
+  --color-faint: #778680;
+  --color-rule: #2a342e;
+  --color-carry: #45bfac;
+  --color-gap: #dfa24e;
+  --color-block: #e87b67;
+  color-scheme: dark;
 }
 
 body {
@@ -92,8 +118,14 @@ body {
      printing drops page backgrounds — so the PDF arrives as white text on
      white paper. Restating every colour here is what makes the file readable
      at all. The values are also pulled darker than their screen counterparts,
-     because contrast that works backlit does not survive ink. */
-  :root {
+     because contrast that works backlit does not survive ink.
+     The selector list matters since the theme toggle: the dark rules above
+     are :root[data-theme] and :root:not([data-theme]), both more specific
+     than a bare :root, so a bare :root here would lose to them and print
+     pale ink again. Matching their specificity and coming last wins. */
+  :root,
+  :root[data-theme],
+  :root:not([data-theme="light"]) {
     --color-paper: #ffffff;
     --color-surface: #ffffff;
     --color-sunken: #f2f5f1;
@@ -104,6 +136,7 @@ body {
     --color-carry: #0a5347;
     --color-gap: #7d4f08;
     --color-block: #853325;
+    color-scheme: light;
   }
 
   /* The split bar and the level tracks are the only findings on this page that
