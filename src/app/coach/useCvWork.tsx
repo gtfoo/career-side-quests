@@ -7,6 +7,7 @@ import type { ReadResult } from "../ReadScreen";
 import type { Caption } from "../voice/Transcript";
 import { applyEdits, checkEdit, cvOnly, locate, type CvEdit } from "@/lib/voice/cvEdit";
 import { isSpokenGrounded } from "@/lib/pipeline/validate";
+import { useKeeping } from "../voice/useKeeping";
 
 /**
  * The CV work a call can do, shared by the coach walkthrough and the coach's
@@ -202,6 +203,7 @@ export type CvWork = ReturnType<typeof useCvWork>;
 /** What the user said that the coach noted, to tick; and the re-check button. */
 export function KeepTray({ work }: { work: CvWork }) {
   const { spoken, accepted, ticked, recheck } = work;
+  const keeping = useKeeping();
   return (
     <>
         {spoken.length > 0 && (
@@ -229,7 +231,10 @@ export function KeepTray({ work }: { work: CvWork }) {
             ))}
             <span className="text-[11px] text-[var(--color-muted)]">
               Ticked ones count as evidence in a re-check, labelled as said in a
-              call — not as being on your CV. They stay in this browser.
+              call — not as being on your CV.{" "}
+              {keeping
+                ? "Owner mode: the re-check that uses them is also kept on our server for your account."
+                : "They stay in this browser."}
             </span>
           </div>
         )}

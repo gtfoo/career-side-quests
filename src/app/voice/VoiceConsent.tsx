@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { OWNER_RETENTION_DAYS } from "@/lib/voice/ownerAgent";
+import { useKeeping } from "./useKeeping";
 
 /**
  * Shown once, before the first call. Every line is a fact about what happens
@@ -13,13 +13,7 @@ import { OWNER_RETENTION_DAYS } from "@/lib/voice/ownerAgent";
  * the owner is told those instead. The server says which applies.
  */
 export function VoiceConsent({ onAccept }: { onAccept: () => void }) {
-  const [owner, setOwner] = useState(false);
-  useEffect(() => {
-    fetch("/api/keep")
-      .then((r) => r.json())
-      .then((d) => setOwner(Boolean(d?.keeping)))
-      .catch(() => {});
-  }, []);
+  const owner = useKeeping();
   return (
     <div className="flex flex-col gap-3 border-l-2 border-[var(--color-carry)] bg-[var(--color-carry)]/8 p-4">
       <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--color-carry)]">
@@ -29,8 +23,9 @@ export function VoiceConsent({ onAccept }: { onAccept: () => void }) {
         <li>You&rsquo;ll be talking to an AI, not a person.</li>
         <li>
           Your voice, your read and your CV text go to ElevenLabs, which runs
-          the call, and to the AI model behind it (Anthropic&rsquo;s Claude),
-          so the coach can suggest rewrites of your actual lines.
+          the call, and to the AI model behind it (Anthropic&rsquo;s Claude, or
+          OpenAI&rsquo;s GPT for a turn where Claude is slow), so the coach can
+          suggest rewrites of your actual lines. Neither trains on it.
         </li>
         {owner ? (
           <>

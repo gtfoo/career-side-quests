@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import Database from "better-sqlite3";
+import { RETENTION_DAYS } from "./retention";
 
 /**
  * The one SQLite connection, and the schema it owns.
@@ -237,7 +238,7 @@ export function bumpTokenVersion(id: string): void {
 // ------------------------------------------------------------------- reads
 
 /** How long a saved read lives before it expires on its own. */
-export const RETENTION_DAYS = 180;
+export { RETENTION_DAYS };
 
 export type SavedRead = {
   id: string;

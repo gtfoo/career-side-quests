@@ -10,6 +10,7 @@ import { numberTurns } from "@/lib/pipeline/debrief";
 import { Orb } from "../voice/Orb";
 import { CallClock, INTERVIEW_CLOCK, INTERVIEW_SHORT_CLOCK, ShortRoundSwitch, useShortRound } from "../voice/CallClock";
 import { VoiceConsent } from "../voice/VoiceConsent";
+import { DataUse } from "../voice/DataUse";
 import { Transcript, type Caption } from "../voice/Transcript";
 import { useCallLog, VoiceClock } from "../voice/useCallLog";
 
@@ -20,10 +21,11 @@ import { useCallLog, VoiceClock } from "../voice/useCallLog";
  *
  * Every line is captured here with its time into the call. When the call
  * ends, the transcript is saved in this browser and the debrief page scores
- * it — the server sees it once, to score, and keeps nothing.
+ * it — the server sees it once, to score, and keeps nothing. Except in owner
+ * mode (KEEP_DATA_FOR), where it is also kept, and the page says so.
  */
 
-export function InterviewRoom({ signedIn }: { signedIn: boolean }) {
+export function InterviewRoom({ signedIn, keeping = false }: { signedIn: boolean; keeping?: boolean }) {
   const [read, setRead] = useState<ReadResult | null | undefined>(undefined);
   const log = useCallLog();
   const askedIds = useRef<string[] | null>(null);
@@ -93,6 +95,7 @@ export function InterviewRoom({ signedIn }: { signedIn: boolean }) {
         read={read}
         captions={log.captions}
         signedIn={signedIn}
+        keeping={keeping}
         ended={ended}
         onPlan={(ids, short) => {
           setEnded(null);
@@ -108,12 +111,14 @@ function Room({
   read,
   captions,
   signedIn,
+  keeping,
   ended,
   onPlan,
 }: {
   read: ReadResult;
   captions: Caption[];
   signedIn: boolean;
+  keeping: boolean;
   ended: string | null;
   onPlan: (askedIds: string[], short: boolean) => void;
 }) {
@@ -207,8 +212,14 @@ function Room({
         <ul className="flex flex-col gap-1.5 text-[13px] text-[var(--color-muted)]">
           <li>· It&rsquo;s fine to pause and think. The interviewer will wait.</li>
           <li>· Only what you say is scored, never the interviewer&rsquo;s words. Agreeing with a summary of your work is not the same as describing it.</li>
-          <li>· The transcript stays in this browser. The server sees it only to score it and to brief your coach, and keeps nothing.</li>
+          <li>
+            {keeping
+              ? "· Owner mode: the transcript is kept on our server for your account, as well as in this browser. Download or delete it on your account page."
+              : "· The transcript stays in this browser. The server sees it only to score it and to brief your coach, and keeps nothing."}
+          </li>
         </ul>
+
+        <DataUse keeping={keeping} />
 
         {lastDebrief && (
           <Link href="/debrief" className="text-sm underline">

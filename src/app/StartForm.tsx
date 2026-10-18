@@ -317,6 +317,7 @@ export function StartForm({
     return (
       <ReadScreen
         result={result}
+        keeping={keeping}
         onReset={() => {
           setResult(null);
           local.save({ result: undefined });

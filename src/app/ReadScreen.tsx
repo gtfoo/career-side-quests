@@ -131,8 +131,11 @@ export function ReadScreen({
   onReset,
   onForget,
   onRunDetailed,
+  keeping = false,
 }: {
   result: ReadResult;
+  /** Owner mode: the read is kept on the server, so the page must not say otherwise. */
+  keeping?: boolean;
   onReset: () => void;
   /** Wipe everything held on this device, not just this read. */
   onForget?: () => void;
@@ -676,9 +679,9 @@ export function ReadScreen({
           </span>
         )}
         <span>
-          This read is saved in your browser on this device. It is not on our
-          server, and closing the tab will not lose it — clearing your browser
-          data will.
+          {keeping
+            ? "Owner mode: this read, with your CV, is kept on our server for your account as well as in this browser. Download or delete it on your account page."
+            : "This read is saved in your browser on this device. It is not on our server, and closing the tab will not lose it — clearing your browser data will."}
         </span>
         <div className="mt-2 flex flex-wrap gap-2">
           <button
