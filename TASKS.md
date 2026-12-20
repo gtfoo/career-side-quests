@@ -30,7 +30,10 @@ date.
          owner's email and one designated email.
       3. **`KEEP_DATA_FOR` only if owner mode is wanted here,** and then the owner
          alone. The designated person must not be in it.
-      4. **The designated email is still to come from the owner.**
+      4. **Designated email received 2026-12-20** and in the local `.env.local`.
+         Deliberately NOT written here: this repo is public, and it is a third
+         party's address. It goes into the droplet env file by hand, never into a
+         committed file or a letter, since mail is tracked in git too.
       `from: owner, 2026-12-20 · whitelisted to the owner and one designated email`
 
 - [ ] **Decide what happens to `eleven-labs-interview.gtfoo.com`.** Its code now
