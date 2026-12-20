@@ -12,7 +12,7 @@
  * `npm run spike` is for. Keeping the two separate matters: a green suite here
  * means the machinery is sound, not that the assessment is good.
  */
-import { mkdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -661,6 +661,27 @@ section("promises to users have a caller, not just a function");
   ok("an account can be deleted from the account page", /deleteAccount\(u\.id\)/.test(page));
   ok("only after a confirmation the server checks", /form\.get\("confirm"\) !== "yes"/.test(page));
   ok("and with the session re-read inside the action", /"use server";\s*const u = await currentUser\(\);[\s\S]{0,400}deleteAccount/.test(page));
+}
+
+section("a page that asks who you are is rendered per request");
+
+{
+  // The droplet builds without its env, which systemd supplies only at run
+  // time. With no AUTH_SECRET, currentUser() returns null WITHOUT reading the
+  // request, so Next sees nothing dynamic and freezes the page at build. /data
+  // was frozen as "redirect to /signin" (cached a year) while /signin, per
+  // request, saw the session and sent you back: every signed-in visitor looped,
+  // live from August to 2026-12-20, and local builds — which have .env.local —
+  // never showed it. Any of these marks the page dynamic whatever the env says.
+  const walk = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory() ? walk(join(dir, e.name)) : e.name === "page.tsx" ? [join(dir, e.name)] : [],
+    );
+  const asks = /\b(currentUser|auth|keepsDataFor|mayUseVoice)\(/;
+  const dynamic = /await connection\(\)|searchParams|export const dynamic = "force-dynamic"/;
+  const pages = walk(join("src", "app")).filter((f) => asks.test(readFileSync(f, "utf8")));
+  ok("the check finds the account page", pages.some((f) => f.includes(join("app", "data"))));
+  for (const f of pages) ok(`${f} cannot be frozen at build`, dynamic.test(readFileSync(f, "utf8")));
 }
 
 section("the adapter satisfies the WebAuthn provider");

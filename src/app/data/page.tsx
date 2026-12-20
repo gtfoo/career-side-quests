@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { currentUser, passkeysConfigured, reportUserCounts, signOut } from "@/auth";
 import { PRODUCT } from "@/config/product";
 import { listReads, deleteAllReads, deleteAccount } from "@/lib/store/db";
@@ -24,6 +25,12 @@ import { Passkeys } from "./Passkeys";
  * "delete at any time" without offering it is a worse lie than not claiming it.
  */
 export default async function DataPage() {
+  // Per request, never prerendered. The droplet builds without its env (it
+  // arrives from systemd at run time), so at build `currentUser()` returns null
+  // without reading the request, and Next froze this page as "redirect to
+  // /signin" for a year — while /signin, which is per request, saw the session
+  // and redirected back. Every signed-in visitor looped; live since August.
+  await connection();
   const user = await currentUser();
   if (!user) redirect("/signin");
 
