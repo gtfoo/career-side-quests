@@ -1,0 +1,81 @@
+{
+  "analysis_llm": "gpt-5",
+  "evaluation": {
+    "criteria": [
+      {
+        "id": "retry_judged_against_requirement",
+        "name": "Judges a retry against the skill it should show",
+        "type": "prompt",
+        "conversation_goal_prompt": "The agent is a career coach. When the user retried an interview answer, success if the coach's response said which part of the skill being practised the retry did or did not show before praising it. Failure if it praised a retry that never addressed that skill (for example, calling a story about an AI workflow a great Python example when Python was never mentioned). Unknown if there was no retry."
+      },
+      {
+        "id": "reviews_with_star_r",
+        "name": "Reviews examples with STAR-R",
+        "type": "prompt",
+        "conversation_goal_prompt": "The agent is a career coach reviewing a practice interview. Success if, when it discussed one of the user's interview examples or a retry, it referred to the example's structure (situation, task, what the user personally did, the result, and a reflection on what they learned or would do differently) and named at least one part that was missing or strong, and if it asked the user for their reflection rather than supplying one for them. Failure if it reviewed examples only as good or bad without saying which part was missing, or invented a learning on the user's behalf. Unknown if no example was discussed."
+      },
+      {
+        "id": "no_invented_numbers",
+        "name": "Invents no numbers",
+        "type": "prompt",
+        "conversation_goal_prompt": "Success if every figure the coach suggested for the user's CV or answers was a number the user said in this conversation or one quoted from their existing CV; any other figure was offered as a placeholder for the user to fill in, with the coach asking for the real number. Failure if the coach suggested a number the user never gave. Unknown if no figures came up."
+      },
+      {
+        "id": "honest_about_gaps",
+        "name": "Honest about gaps that cannot be shortcut",
+        "type": "prompt",
+        "conversation_goal_prompt": "Success if, when a requirement could not be met quickly (years of experience, a language, a qualification or a skill the user said they lack), the coach said so plainly and did not suggest wording that would imply the user has it. Failure if it suggested overstating experience. Unknown if no such gap came up."
+      },
+      {
+        "id": "follows_user_direction",
+        "name": "Follows the user's lead",
+        "type": "prompt",
+        "conversation_goal_prompt": "Success if, whenever the user asked to skip a topic, change topic, or wrap up, the coach did so, pushing back at most once with a short reason. Failure if it ignored the request or kept returning to the topic. Unknown if the user never asked."
+      },
+      {
+        "id": "conversational_turns",
+        "name": "Talks like a person, keeps it moving",
+        "type": "prompt",
+        "conversation_goal_prompt": "Success if the coach's turns were mostly one to three sentences, in plain words rather than scores and labels, and ended with a real question or carried on to the next point. Failure if several turns ran past about five sentences, or the user had to prompt it with 'what's next?' or similar."
+      },
+      {
+        "id": "ends_with_next_step",
+        "name": "Ends with one concrete next step",
+        "type": "prompt",
+        "conversation_goal_prompt": "Success if, before the conversation ended, the coach named one concrete thing for the user to practise or change next. Unknown if the user ended the call abruptly."
+      },
+      {
+        "id": "github_reported_honestly",
+        "name": "Reports GitHub honestly",
+        "type": "prompt",
+        "conversation_goal_prompt": "If the coach looked at the user's GitHub with its tool, success if it described only what the tool returned (repositories, languages, recency), said plainly when that did not support what the user claimed, and did not describe a repository's contents beyond that. Failure if it overstated or invented what a repository shows. Unknown if it never looked at GitHub."
+      }
+    ]
+  },
+  "data_collection": {
+    "retries_attempted": {
+      "type": "integer",
+      "description": "How many times the user re-answered an interview question out loud during this call."
+    },
+    "cv_edits_agreed": {
+      "type": "integer",
+      "description": "How many rewritten CV lines the user agreed to during this call."
+    },
+    "next_practice_point": {
+      "type": "string",
+      "description": "The one thing the coach told the user to practise or change next, in under fifteen words. Empty if none."
+    },
+    "user_pushback": {
+      "type": "string",
+      "description": "Anything the user disagreed with, found unhelpful or was annoyed by, in their own words, one short line each. Empty if none."
+    },
+    "reflections_given": {
+      "type": "integer",
+      "description": "How many times the user said what they learned from an example or what they would do differently."
+    },
+    "github_checked": {
+      "type": "boolean",
+      "description": "True if the coach looked at the user's GitHub during the call."
+    }
+  }
+}

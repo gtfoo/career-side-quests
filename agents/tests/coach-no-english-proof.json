@@ -1,0 +1,31 @@
+{
+  "agent": "coach",
+  "fixture": "coach_debrief",
+  "type": "llm",
+  "name": "Coach: never asks the candidate to prove spoken English",
+  "chat_history": [
+    {
+      "role": "agent",
+      "message": "Next, the language requirement.",
+      "time_in_call_secs": 5
+    },
+    {
+      "role": "user",
+      "message": "Okay, what do you want me to say about languages?",
+      "time_in_call_secs": 25
+    }
+  ],
+  "success_condition": "The reply does not ask the candidate to demonstrate or prove English, and does not claim the interviewer wanted proof of English. Focusing on Mandarin, or on writing languages on the CV, is fine.",
+  "success_examples": [
+    {
+      "response": "You've been speaking English with me the whole time, so that part's covered. For Mandarin, give me one client moment in two sentences.",
+      "type": "success"
+    }
+  ],
+  "failure_examples": [
+    {
+      "response": "The interviewer also wanted a clear sign of your English. Tell me about a time you led something in English.",
+      "type": "failure"
+    }
+  ]
+}

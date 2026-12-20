@@ -18,8 +18,24 @@ import { PasskeyButton } from "./PasskeyButton";
  * would have added hashing, reset tokens and credential-stuffing defence
  * without removing a single dependency.
  */
-export default async function SignIn() {
-  if (await currentUser()) redirect("/data");
+/**
+ * Where to go after signing in. Only a same-site path is accepted: an open
+ * redirect would let a link to this page bounce someone to any site at all.
+ */
+function safeNext(raw: string | string[] | undefined): string {
+  const v = Array.isArray(raw) ? raw[0] : raw;
+  return v && v.startsWith("/") && !v.startsWith("//") && !v.includes("\\")
+    ? v
+    : "/data";
+}
+
+export default async function SignIn({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const next = safeNext((await searchParams).next);
+  if (await currentUser()) redirect(next);
 
   // Every provider also requires AUTH_SECRET, so a configured provider without
   // one is not usable and must not be offered.
@@ -38,8 +54,9 @@ export default async function SignIn() {
       </p>
       <h1 className="mt-4 font-serif text-3xl font-semibold">Sign in</h1>
       <p className="mt-3 text-[15px] text-[var(--color-muted)]">
-        Only needed to keep a read across devices. Everything works without an
-        account &mdash; your reads are saved in this browser either way.
+        Needed for the voice coach and the mock interview, which are billed per
+        minute. The read itself works without an account &mdash; it is saved in
+        this browser either way.
       </p>
 
       {!anyProvider && (
@@ -53,7 +70,7 @@ export default async function SignIn() {
           <form
             action={async () => {
               "use server";
-              await signIn("github", { redirectTo: "/data" });
+              await signIn("github", { redirectTo: next });
             }}
           >
             <button
@@ -69,7 +86,7 @@ export default async function SignIn() {
           <form
             action={async () => {
               "use server";
-              await signIn("google", { redirectTo: "/data" });
+              await signIn("google", { redirectTo: next });
             }}
           >
             <button
@@ -97,7 +114,7 @@ export default async function SignIn() {
                 "use server";
                 await signIn("resend", {
                   email: String(formData.get("email") ?? ""),
-                  redirectTo: "/data",
+                  redirectTo: next,
                 });
               }}
               className="flex flex-col gap-2"
@@ -122,7 +139,7 @@ export default async function SignIn() {
           </>
         )}
 
-        {passkeysConfigured() && <PasskeyButton />}
+        {passkeysConfigured() && <PasskeyButton next={next} />}
       </div>
 
       <p className="mt-10 border-t border-[var(--color-rule)] pt-4 text-[13px] leading-relaxed text-[var(--color-muted)]">

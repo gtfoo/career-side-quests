@@ -44,8 +44,19 @@
  * utilities). Re-pointing them per media query is ordinary CSS and belongs
  * here, outside it.
  */
+/*
+ * The theme toggle (src/app/ThemeToggle.tsx, owner 2026-10-18) sets
+ * <html data-theme="light|dark">. With no choice made the OS decides, as
+ * before; an explicit choice beats the OS either way. The dark palette is
+ * stated twice because a media query and an attribute selector cannot share
+ * one rule — keep the two copies identical.
+ */
+:root {
+  color-scheme: light;
+}
+
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --color-paper: #0f1512;
     --color-surface: #161d19;
     --color-sunken: #1d2621;
@@ -57,7 +68,22 @@
     --color-carry: #45bfac;
     --color-gap: #dfa24e;
     --color-block: #e87b67;
+    color-scheme: dark;
   }
+}
+
+:root[data-theme="dark"] {
+  --color-paper: #0f1512;
+  --color-surface: #161d19;
+  --color-sunken: #1d2621;
+  --color-ink: #e4eae5;
+  --color-muted: #93a099;
+  --color-faint: #778680;
+  --color-rule: #2a342e;
+  --color-carry: #45bfac;
+  --color-gap: #dfa24e;
+  --color-block: #e87b67;
+  color-scheme: dark;
 }
 
 body {
@@ -92,8 +118,14 @@ body {
      printing drops page backgrounds — so the PDF arrives as white text on
      white paper. Restating every colour here is what makes the file readable
      at all. The values are also pulled darker than their screen counterparts,
-     because contrast that works backlit does not survive ink. */
-  :root {
+     because contrast that works backlit does not survive ink.
+     The selector list matters since the theme toggle: the dark rules above
+     are :root[data-theme] and :root:not([data-theme]), both more specific
+     than a bare :root, so a bare :root here would lose to them and print
+     pale ink again. Matching their specificity and coming last wins. */
+  :root,
+  :root[data-theme],
+  :root:not([data-theme="light"]) {
     --color-paper: #ffffff;
     --color-surface: #ffffff;
     --color-sunken: #f2f5f1;
@@ -104,6 +136,7 @@ body {
     --color-carry: #0a5347;
     --color-gap: #7d4f08;
     --color-block: #853325;
+    color-scheme: light;
   }
 
   /* The split bar and the level tracks are the only findings on this page that
@@ -169,4 +202,98 @@ body {
     orphans: 3;
     widows: 3;
   }
+}
+
+/* ------------------------------------------------------------------ the orb
+ * The voice call's presence (src/app/voice/Orb.tsx). Three blurred colour
+ * blobs drift inside a clipped circle; --level (0-1, the live voice volume,
+ * written per frame from JS) swells the sphere and brightens it. Colours come
+ * from the theme tokens, so it follows light and dark mode with the page.
+ */
+.orb {
+  --level: 0;
+  position: relative;
+  width: 200px;
+  height: 200px;
+  border-radius: 9999px;
+  overflow: hidden;
+  isolation: isolate;
+  background: color-mix(in oklab, var(--color-carry) 22%, var(--color-surface));
+  box-shadow: 0 12px 40px -12px color-mix(in oklab, var(--color-carry) 45%, transparent);
+  transform: scale(calc(1 + var(--level) * 0.12));
+  transition: transform 60ms linear;
+}
+.orb-blob {
+  position: absolute;
+  width: 75%;
+  height: 75%;
+  border-radius: 9999px;
+  /* Blurred enough to blend, not so much that the sphere reads as fog. */
+  filter: blur(14px);
+  opacity: calc(0.8 + var(--level) * 0.2);
+  animation: orb-drift 14s ease-in-out infinite;
+}
+.orb-a { left: -10%; top: -5%; background: var(--color-carry); }
+.orb-b {
+  right: -15%; top: 10%;
+  background: color-mix(in oklab, #4aa3ff 80%, var(--color-carry));
+  animation-duration: 17s; animation-direction: reverse;
+}
+.orb-c {
+  left: 10%; bottom: -20%;
+  background: color-mix(in oklab, #b8f0e6 70%, var(--color-surface));
+  animation-duration: 21s;
+}
+/* The detail layers. Without them the orb is three soft blobs and reads as
+ * out of focus; these give it structure at three scales — the swirl's bands,
+ * the grain's texture, and a crisp rim and highlight that define the edge. */
+.orb-swirl {
+  position: absolute; inset: -25%;
+  background:
+    repeating-conic-gradient(from 0deg at 50% 50%,
+      rgb(255 255 255 / 0.3) 0deg 6deg, transparent 6deg 22deg),
+    conic-gradient(from 90deg at 50% 50%,
+      transparent, color-mix(in oklab, #4aa3ff 55%, transparent), transparent 40%,
+      color-mix(in oklab, var(--color-carry) 60%, transparent), transparent 75%);
+  mask-image: radial-gradient(circle, #000 30%, transparent 68%);
+  filter: blur(2px);
+  mix-blend-mode: soft-light;
+  opacity: calc(0.6 + var(--level) * 0.45);
+  animation: orb-spin 24s linear infinite;
+}
+.orb-grain {
+  position: absolute; inset: 0; border-radius: 9999px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  mix-blend-mode: overlay;
+  opacity: 0.35;
+}
+.orb-sheen {
+  position: absolute; inset: 0; border-radius: 9999px;
+  background:
+    radial-gradient(circle at 34% 26%, rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.15) 9%, transparent 22%),
+    radial-gradient(circle at 50% 50%, transparent 58%, rgb(0 0 0 / 0.18) 100%);
+  mix-blend-mode: soft-light;
+}
+.orb-rim {
+  position: absolute; inset: 0; border-radius: 9999px;
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.35),
+    inset 0 2px 6px rgb(255 255 255 / 0.35),
+    inset 0 -10px 24px rgb(0 0 0 / 0.18);
+}
+/* Faster drift while a call is live, faster still while the agent speaks. */
+.orb[data-live="1"] .orb-blob { animation-duration: 7s; }
+.orb[data-speaking="1"] .orb-blob { animation-duration: 4s; }
+.orb[data-live="1"] .orb-swirl { animation-duration: 12s; }
+.orb[data-speaking="1"] .orb-swirl { animation-duration: 6s; }
+@keyframes orb-spin { to { transform: rotate(360deg); } }
+@keyframes orb-drift {
+  0%   { transform: translate(0, 0) rotate(0deg) scale(1); }
+  33%  { transform: translate(14%, 10%) rotate(120deg) scale(1.1); }
+  66%  { transform: translate(-10%, 14%) rotate(240deg) scale(0.95); }
+  100% { transform: translate(0, 0) rotate(360deg) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .orb-blob, .orb-swirl { animation: none; }
+  .orb { transition: none; }
 }

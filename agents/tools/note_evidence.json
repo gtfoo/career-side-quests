@@ -1,0 +1,20 @@
+{
+  "type": "client",
+  "name": "note_evidence",
+  "description": "Note something the user just said about their own experience as evidence for a requirement, so they can keep it and have their fit re-checked with it. Use their exact words. The tool checks the words against what they actually said and replies whether it was noted.",
+  "expects_response": true,
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "quote": {
+        "type": "string",
+        "description": "The user's own words, copied exactly from what they just said — a sentence or two that states the experience. Not a paraphrase, not your summary."
+      },
+      "requirement_id": {
+        "type": "string",
+        "description": "The requirement it is evidence for, e.g. R3."
+      }
+    },
+    "required": ["quote"]
+  }
+}

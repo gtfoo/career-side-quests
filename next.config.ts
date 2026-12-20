@@ -1,6 +1,21 @@
 import type { NextConfig } from "next";
+import { execSync } from "node:child_process";
+
+/**
+ * The commit being built, stamped onto every owner-mode record so an eval can
+ * tell which version of the prompts and code produced it. The droplet builds
+ * from a git checkout, so this resolves there; anywhere it cannot, "dev".
+ */
+function buildSha(): string {
+  try {
+    return execSync("git rev-parse --short HEAD", { stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
+  } catch {
+    return "dev";
+  }
+}
 
 const nextConfig: NextConfig = {
+  env: { BUILD_SHA: buildSha() },
   // A stray package-lock.json further up the tree makes Turbopack infer the
   // wrong workspace root, which breaks file tracing into the standalone build.
   // process.cwd() is where next is invoked from, i.e. the project root. Do NOT

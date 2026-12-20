@@ -46,6 +46,8 @@ const PRICES: Record<string, { in: number; out: number }> = {
   "openai:gpt-5": { in: 1.25, out: 10 },
   "anthropic:claude-opus-4-8": { in: 5, out: 25 },
   "anthropic:claude-sonnet-5": { in: 3, out: 15 },
+  // Under 100K input tokens; a read is far below that.
+  "anthropic:claude-haiku-5-5": { in: 0.1, out: 0.5 },
   "google:gemini-flash-latest": { in: 0.3, out: 2.5 },
 };
 

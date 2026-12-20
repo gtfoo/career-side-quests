@@ -14,7 +14,12 @@
     "check-signin-email": "tsx scripts/check-signin-email.ts",
     "test": "tsx scripts/test.ts",
     "measure": "tsx scripts/measure.ts",
-    "mutate-signin-email": "bash scripts/mutate-signin-email.sh"
+    "mutate-signin-email": "bash scripts/mutate-signin-email.sh",
+    "push-agents": "tsx scripts/push-agents.ts",
+    "agent-tests": "tsx scripts/agent-tests.ts",
+    "eval:debrief": "tsx scripts/evals/debrief.ts",
+    "eval:reads": "tsx scripts/evals/reads.ts",
+    "eval:calls": "tsx scripts/evals/calls.ts"
   },
   "keywords": [],
   "author": "",
@@ -24,6 +29,7 @@
     "@ai-sdk/anthropic": "^3.0.104",
     "@ai-sdk/google": "^3.0.103",
     "@ai-sdk/openai": "^3.0.90",
+    "@elevenlabs/react": "1.16.0",
     "@simplewebauthn/browser": "^9.0.1",
     "@simplewebauthn/server": "^9.0.3",
     "ai": "^6.0.238",

@@ -2,6 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import * as local from "@/lib/store/local";
+import { keep } from "@/lib/keep";
+import type { ReadMode } from "@/lib/pipeline/assess";
+import { readEvents } from "@/lib/readStream";
+import type { JobTarget, RequirementMatch } from "@/lib/schema";
+import { ReadProgress } from "./ReadProgress";
 import { ReadScreen, type ReadResult } from "./ReadScreen";
 
 /**
@@ -89,7 +94,18 @@ const LINK_FIELDS = [
   { key: "other", label: "Anything else", placeholder: "A talk, a paper, a product" },
 ] as const;
 
-export function StartForm() {
+export function StartForm({
+  keeping = false,
+  intro,
+}: {
+  keeping?: boolean;
+  /**
+   * The page's opening question. Shown only with the form: once a read exists
+   * it pushed the next step below the fold (owner, 2026-10-17), and only the
+   * browser knows whether one does — the read lives here, not on the server.
+   */
+  intro?: React.ReactNode;
+}) {
   const [mode, setMode] = useState<TargetMode>("posting");
   const [url, setUrl] = useState("");
   const [pasted, setPasted] = useState("");
@@ -126,6 +142,7 @@ export function StartForm() {
         // Replace rather than append, so reading the same profile twice does
         // not double-count it as evidence.
         setDocs((d) => [...d.filter((x) => x.filename !== data.doc.filename), data.doc]);
+        keepInOriginal(data.doc);
         setGh("");
       } else {
         setGhErr(data.message);
@@ -140,8 +157,22 @@ export function StartForm() {
   const [reading, setReading] = useState(false);
   const [readErr, setReadErr] = useState<string | null>(null);
   const [result, setResult] = useState<ReadResult | null>(null);
+  const [readMode, setReadMode] = useState<ReadMode>("quick");
+  const [progress, setProgress] = useState<{
+    mode: ReadMode;
+    startedAt: number;
+    target: JobTarget | null;
+    matches: RequirementMatch[];
+  } | null>(null);
 
   const [restored, setRestored] = useState(false);
+  // Set when the coach screen hands back an edited CV to be read again.
+  const [autoRun, setAutoRun] = useState(false);
+  const [pendingRecheck, setPendingRecheck] = useState<{
+    target: unknown;
+    previous: Record<string, number>;
+    spoken: string[];
+  } | null>(null);
   const [canStore, setCanStore] = useState(true);
 
   // Dev-only: `?preview=1` renders the read screen from a fixture, so layout
@@ -170,6 +201,8 @@ export function StartForm() {
     if (saved.links) setLinks(saved.links);
     if (saved.notes) setNotes(saved.notes);
     if (saved.result) setResult(saved.result as ReadResult);
+    if (saved.rerun) setAutoRun(true);
+    if (saved.recheck) setPendingRecheck(saved.recheck);
     setRestored(true);
   }, []);
 
@@ -182,6 +215,17 @@ export function StartForm() {
   useEffect(() => {
     if (result) local.save({ result });
   }, [result]);
+
+  // Runs once the restored posting and documents are in state, so the read
+  // uses the edited CV. The flag is cleared first: a failed read must not
+  // re-run itself on every refresh.
+  useEffect(() => {
+    if (!autoRun || !snapshot || !docs.length) return;
+    setAutoRun(false);
+    local.save({ rerun: false, recheck: undefined });
+    void runRead(undefined, pendingRecheck ?? undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoRun, snapshot, docs]);
 
   /** Wipe everything held on this device. */
   function forget() {
@@ -199,10 +243,17 @@ export function StartForm() {
     setRestored(false);
   }
 
-  async function runRead() {
+  async function runRead(
+    modeOverride?: ReadMode,
+    recheck?: { target: unknown; previous: Record<string, number>; spoken: string[] },
+  ) {
     if (!snapshot || !docs.length) return;
+    // A re-check is always quick: it reuses the earlier requirements, which
+    // only the quick read accepts, so before and after compare like for like.
+    const mode = recheck ? "quick" : (modeOverride ?? readMode);
     setReading(true);
     setReadErr(null);
+    setProgress({ mode, startedAt: Date.now(), target: null, matches: [] });
     try {
       // Links the user typed are evidence too, but they are not fetched yet —
       // pass them as notes so they at least reach the read rather than being
@@ -219,15 +270,46 @@ export function StartForm() {
           snapshot,
           docs: docs.map((d) => ({ id: d.filename, text: d.text })),
           notes: [notes, linkNotes].filter(Boolean).join("\n\n"),
+          mode,
+          ...(recheck ? { target: recheck.target, spoken: recheck.spoken } : {}),
         }),
       });
-      const data = await res.json();
-      if (data.ok) setResult(data.result);
-      else setReadErr(data.message);
+      // Refusals before the read starts (rate limit, bad input) come back as
+      // plain JSON, not a stream.
+      if (!res.ok || !res.body) {
+        const data = await res.json().catch(() => null);
+        setReadErr(data?.message ?? "The read failed to start. Try again.");
+        return;
+      }
+      for await (const e of readEvents(res.body)) {
+        if (e.type === "requirements") {
+          setProgress((p) => (p ? { ...p, target: e.target } : p));
+        } else if (e.type === "match") {
+          setProgress((p) =>
+            p ? { ...p, matches: [...p.matches, e.match] } : p,
+          );
+        } else if (e.type === "done") {
+          const done = recheck
+            ? { ...(e.result as ReadResult), previous: recheck.previous, spoken: recheck.spoken }
+            : (e.result as ReadResult);
+          setResult(done);
+          // Owner mode only (the server ignores everyone else): every read,
+          // re-checks included, with the exact CV and posting it scored.
+          keep("read", `${local.readKeyOf(done)}|${new Date().toISOString()}`, {
+            result: done,
+            docs: docs.map((d) => ({ filename: d.filename, text: d.text })),
+            snapshot,
+            notes,
+          });
+        } else if (e.type === "error") {
+          setReadErr(e.message);
+        }
+      }
     } catch {
       setReadErr("The read failed to complete. Try again.");
     } finally {
       setReading(false);
+      setProgress(null);
     }
   }
 
@@ -235,13 +317,26 @@ export function StartForm() {
     return (
       <ReadScreen
         result={result}
+        keeping={keeping}
         onReset={() => {
           setResult(null);
           local.save({ result: undefined });
         }}
         onForget={forget}
+        onRunDetailed={
+          result.mode === "quick" && snapshot && docs.length
+            ? () => {
+                setResult(null);
+                void runRead("detailed");
+              }
+            : undefined
+        }
       />
     );
+  }
+
+  if (reading && progress) {
+    return <ReadProgress {...progress} />;
   }
 
   async function resolveTarget() {
@@ -266,6 +361,16 @@ export function StartForm() {
     }
   }
 
+  // Coach edits change `docs`; the untouched originals are kept beside them.
+  // A document added afterwards has no edits, so it joins the originals as is
+  // — restoring the original CV must not drop it.
+  function keepInOriginal(doc: local.StoredDoc) {
+    const original = local.load()?.originalDocs;
+    if (original) {
+      local.save({ originalDocs: [...original.filter((x) => x.filename !== doc.filename), doc] });
+    }
+  }
+
   async function upload(files: FileList | null) {
     if (!files?.length) return;
     setUploading(true);
@@ -276,7 +381,10 @@ export function StartForm() {
       try {
         const res = await fetch("/api/evidence", { method: "POST", body });
         const data = await res.json();
-        if (data.ok) setDocs((d) => [...d, data.doc]);
+        if (data.ok) {
+          setDocs((d) => [...d, data.doc]);
+          keepInOriginal(data.doc);
+        }
         else setUploadErr(data.message);
       } catch {
         setUploadErr("Upload failed. Try again.");
@@ -289,6 +397,7 @@ export function StartForm() {
 
   return (
     <div className="flex flex-col gap-8">
+      {intro}
       {restored && (
         <div className="flex flex-wrap items-center justify-between gap-3 border border-[var(--color-rule)] bg-[var(--color-surface)] px-4 py-2.5">
           <span className="text-sm">
@@ -451,7 +560,14 @@ export function StartForm() {
               Before you upload
             </span>
             <p className="text-[13px] leading-relaxed">
-              {canStore ? (
+              {keeping ? (
+                <>
+                  <strong>Owner mode.</strong> Your CV, the posting, each read,
+                  interview and call transcript are kept on the server for your
+                  account, so you can evaluate and come back to them. Download or
+                  delete them on your account page.
+                </>
+              ) : canStore ? (
                 <>
                   Your CV is read in your browser and kept{" "}
                   <strong>on this device only</strong>
@@ -670,21 +786,64 @@ export function StartForm() {
       </div>
 
       <div className="flex flex-col gap-3">
+        <div
+          role="radiogroup"
+          aria-label="How thorough"
+          className="flex flex-wrap gap-2"
+        >
+          {(
+            [
+              {
+                m: "quick",
+                label: "Quick read",
+                hint: "Under a minute. One pass over every requirement.",
+              },
+              {
+                m: "detailed",
+                label: "Detailed read",
+                hint: "Several minutes. Each requirement scored separately, on the strongest model.",
+              },
+            ] as const
+          ).map((o) => (
+            <label
+              key={o.m}
+              className={`flex max-w-[300px] cursor-pointer items-start gap-2.5 border p-3 ${
+                readMode === o.m
+                  ? "border-[var(--color-carry)] bg-[var(--color-carry)]/8"
+                  : "border-[var(--color-rule)] hover:border-[var(--color-muted)]"
+              }`}
+            >
+              <input
+                type="radio"
+                name="readMode"
+                checked={readMode === o.m}
+                onChange={() => setReadMode(o.m)}
+                className="mt-0.5 h-3.5 w-3.5 accent-[var(--color-carry)]"
+              />
+              <span className="text-sm">
+                {o.label}
+                <small className="mt-0.5 block text-xs text-[var(--color-muted)]">
+                  {o.hint}
+                </small>
+              </span>
+            </label>
+          ))}
+        </div>
         <div className="flex flex-wrap items-center gap-4">
           <button
             type="button"
-            onClick={runRead}
+            onClick={() => void runRead()}
             disabled={!ready || reading}
             className="border border-[var(--color-ink)] bg-[var(--color-ink)] px-6 py-3 font-mono text-xs uppercase tracking-wider text-[var(--color-paper)] hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-40"
           >
             {reading ? "Reading…" : "Read my position"}
           </button>
           <small className="font-mono text-[11px] text-[var(--color-faint)]">
-            {reading
-              ? "Scoring each requirement separately — this takes a minute"
-              : ready
-                ? "About a minute · nothing is kept after the read"
-                : "Add a target and at least one document to continue"}
+            {ready
+              ? keeping
+                ? "Owner mode: this read, with your CV, is kept for your account"
+                : "Nothing is kept on our server after the read"
+              : "Add a target and at least one document to continue"}
           </small>
         </div>
 

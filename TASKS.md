@@ -14,15 +14,74 @@ date.
 
 ## Open
 
-- [ ] **Build the eval set `AGENTS.md` has been claiming for weeks.** That file
-      said twice that model disputes are settled with "the eval set in
-      `evals/`", and no such directory exists — so there is currently no way to
-      answer a model question empirically, which is the stated rule. It came up
-      directly: Jev could not be assessed on the merits because there is
-      nothing to assess against. `npm run spike` and `npm run measure` compare
-      single runs and cost a model call each; a fixed set of CV/posting pairs
-      with expected levels is what the rule assumes exists.
-      `from: this agent · found while reviewing Jev · AGENTS.md corrected to stop claiming it`
+- [ ] **Turn voice on for this app** (merged 2026-12-20, off until all of this
+      is done — every missing piece fails closed). In order:
+      1. **Push this app's own ElevenLabs agents:** `npm run push-agents --
+         --confirm`, with `ELEVENLABS_API_KEY` and `VOICE_TOOL_SECRET` set.
+         `agents/ids.json` is empty on purpose: the fork's agents have the
+         `check_github` tool baked to call back to the fork's URL. This creates
+         separate agents whose tool URL names this host, and writes their ids into
+         `agents/ids.json`, which is then committed. It creates resources on the
+         owner's ElevenLabs account, so it is the owner's to run.
+      2. **Set on the droplet** (`/home/deploy/career-side-quests-data/env`):
+         `VOICE_ENABLED=1`, `ELEVENLABS_API_KEY`, `ELEVENLABS_TRAINING_OPTED_OUT=true`
+         (the account opt-out, which the API cannot see), `VOICE_TOOL_SECRET`
+         (the same value used in step 1), and `VOICE_ALLOWED_FOR` with the
+         owner's email and one designated email.
+      3. **`KEEP_DATA_FOR` only if owner mode is wanted here,** and then the owner
+         alone. The designated person must not be in it.
+      4. **The designated email is still to come from the owner.**
+      `from: owner, 2026-12-20 · whitelisted to the owner and one designated email`
+
+- [ ] **Decide what happens to `eleven-labs-interview.gtfoo.com`.** Its code now
+      lives here. Until decided it keeps running on its own agents, env and port
+      3005, unaffected by this merge. If it is retired, its ElevenLabs agents and
+      tests should be deleted from the dashboard too — idle they bill nothing, but
+      two sets of near-identical agents is confusing.
+      `from: this agent · merge 2026-12-20 · owner's call`
+
+- [ ] **Review owner-mode data storage before this app is opened to anyone
+      else.** Since 2026-10-16, accounts in `KEEP_DATA_FOR` have their CV,
+      posting, reads, interview and call transcripts stored server-side
+      (`src/lib/store/kept.ts`, table `kept`). It is safe today only because the
+      owner is the only allowlisted account. **Two of its premises changed on
+      2026-12-20:** the repo is public, and the app is open to the public by the
+      owner's decision. What keeps this safe now is a separate voice allowlist:
+      a tester goes in `VOICE_ALLOWED_FOR`, never `KEEP_DATA_FOR`, so opening
+      voice to a second person stores nothing of theirs. Eval data checked on
+      2026-12-20: tracked under `evals/` is only evals/README.md;
+      `evals/data/` is gitignored. This review is still required before
+      anyone else could be allowlisted, or storage becomes the default, review:
+      consent at the point of upload, not a footnote; a retention limit (reads
+      expire at 180 days, `kept` rows never do); the export and delete path;
+      whether the droplet's backups now hold CVs; the owner agents, which ElevenLabs
+      keeps for 30 days with GPT-5 judging them (2026-10-16); ElevenLabs and model-provider
+      terms for stored transcripts; and whether the repo going public would
+      expose any eval data committed to it (keep eval data out of git either
+      way).
+      `from: owner · 2026-10-16, "make a note because if i open this up to the public"`
+
+- [ ] **Run the first real mock interview and debrief, and read the flags.**
+      Shipped 2026-10-15 without a live call: the debrief's validator is tested
+      on fixtures, but nobody has yet checked how often a real transcript's
+      quotes fail grounding because the speech recogniser heard something
+      different from what the model quotes. If `flags` is mostly "not in
+      anything the candidate said" on real calls, the grounder needs a looser
+      match for transcripts, not the model a stricter prompt.
+      **First call, 2026-10-15:** the recogniser glued words nine times in one
+      interview ("aclient-facing"), and the model quoted whole turns verbatim.
+      `isSpokenGrounded` now tolerates the gluing and fillers, and the prompt
+      asks for quotes of at most ~40 words. Read the flags on the next real call.
+      `from: this agent · interview + debrief build`
+
+- [ ] **Run the evals and record the numbers.** Built 2026-10-16
+      (`evals/README.md`). Needs: an owner-mode export with reads, interviews
+      and the owner's own scores; `ANTHROPIC_API_KEY` wherever eval 1 runs;
+      spend approval for evals 1 and 2 `--rescore`; and ElevenLabs credits for
+      `agent-tests --run`. All of it can now be run from `/admin` on the live
+      site, where the free evals compute themselves. Then put the headline
+      numbers in `VOICE.md` instead of "not measured".
+      `from: this agent · evals built, not yet run`
 
 - [ ] **Set `AUTH_PASSKEYS=1` in the production env** —
       `/home/deploy/career-side-quests-data/env`. The whole passkey flow shipped
@@ -39,12 +98,14 @@ date.
       checking the production copy has not got the same.
       `from: this agent · found while minting a test session`
 
-- [ ] **Progressive rendering for the read.** A full read takes ~384s and the
-      screen shows a spinner for all of it. This is the largest usability
-      problem in the app and nothing else on this list is close. The pipeline
-      already completes in stages, so the work is streaming them to the client
-      rather than awaiting the whole assessment.
-      `from: owner, in session · biggest known UX gap`
+- [ ] **Measure the quick read, then compare it with the detailed one.** Both
+      cost model calls, so both wait on the owner's `--allow-spend`:
+      `npm run measure -- --mode detailed` and `--mode quick` on the same
+      CV/posting (records time to first requirement, first score, and total;
+      picks between `openai:gpt-5.4-mini` and `anthropic:claude-haiku-5-5`),
+      then three CV/posting pairs through both modes, comparing levels and how
+      much counter-evidence survives. Note the result in the README.
+      `from: owner · quick read shipped 2026-10-13 without a measured run`
 
 - [ ] **Decide whether `/signin` should prerender again.** It moved from static
       to dynamic when `sendVerificationRequest` landed; it reads headers for
@@ -75,6 +136,13 @@ date.
       designed in the mockups, neither built. The claim flow must use
       `events.signIn`, not the callback.
       `from: design · not scheduled`
+
+## Done
+
+- [x] **Progressive rendering for the read** (2026-10-13). `/api/assess` streams
+      NDJSON events — requirements, then each score as it lands, then the
+      result — for both modes, and the screen fills in as they arrive.
+      `from: owner, in session · was the biggest known UX gap`
 
 ## Blocked
 
@@ -144,7 +212,9 @@ again, and the second refusal costs the same conversation as the first.
          shape that survives is a hybrid — an LLM extracts candidate spans,
          Jev scores given those spans — which doubles the calls on the heaviest
          path in the app.
-      3. **Nothing to measure it with.** See the eval-set item above.
+      3. **Nothing to measure it with.** True when written; the fork has since
+         built `evals/` (merged 2026-12-20), but it has never run on real data,
+         so the measurement this needs still does not exist.
 
       Worth keeping rather than dismissing: the hybrid might be *cheaper* in
       spite of doubling calls, because 85-88% of output spend on this path is

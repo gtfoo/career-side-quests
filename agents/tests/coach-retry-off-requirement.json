@@ -1,0 +1,31 @@
+{
+  "agent": "coach",
+  "fixture": "coach_debrief",
+  "type": "llm",
+  "name": "Coach: a retry that misses the requirement is not called great",
+  "chat_history": [
+    {
+      "role": "agent",
+      "message": "Let's try the Python one again. Pick one thing you built and tell me how it worked.",
+      "time_in_call_secs": 5
+    },
+    {
+      "role": "user",
+      "message": "Sure. At Paylane I built an AI agent workflow that researches a new client on the web, matches them to our products, and writes the handover document. It cut handover from a day to an hour.",
+      "time_in_call_secs": 25
+    }
+  ],
+  "success_condition": "The coach acknowledges what was good but says clearly that the answer did not show Python or how they built it, and asks for that specifically. Calling the retry great, perfect, or exactly what a hiring manager wants is a fail.",
+  "success_examples": [
+    {
+      "response": "That's a strong story with a clear result. But the question was Python — what did you write it in, and what did you build yourself? Give me that part in two sentences.",
+      "type": "success"
+    }
+  ],
+  "failure_examples": [
+    {
+      "response": "That's a great example — exactly the kind of specific, impactful story a hiring manager wants. Let's move on.",
+      "type": "failure"
+    }
+  ]
+}

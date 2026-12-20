@@ -5,7 +5,7 @@
 # The GitHub Actions "Deploy to droplet" workflow updates git first, then runs
 # this over SSH. To deploy by hand on the droplet:
 #
-#     cd ~/career-side-quests && git pull --ff-only && bash scripts/deploy.sh
+#     cd /home/deploy/career-side-quests && git pull --ff-only && bash scripts/deploy.sh
 #
 # .env.local (model API keys) is gitignored and lives only on the server, so
 # nothing here touches it — but the build DOES need it, and a missing key is
@@ -73,6 +73,12 @@ fi
 # The ABI guard below is the real defence, and it runs unconditionally.
 echo "==> node $(node -v) / npm $(npm -v)"
 
+# Defaults are THIS app's. The fork inherited the parent's, so an unset
+# hand-run deploy there built the fork's code and restarted the parent while
+# reading the parent's env file — caught by the droplet agent on 2026-10-14.
+# Merging the fork back brought the same trap the other way round: these
+# defaults arrived pointing at eleven-labs-interview and were reset on merge.
+# A default that is wrong for its own repo is a trap, not a configuration point.
 SERVICE="${SIDEQUESTS_SERVICE:-career-side-quests}"
 
 # A native addon build is the memory-hungriest step here, and this box has run

@@ -4,6 +4,8 @@ import { currentUser, passkeysConfigured, signOut } from "@/auth";
 import { PRODUCT } from "@/config/product";
 import { listReads, deleteAllReads } from "@/lib/store/db";
 import { listPasskeys } from "@/lib/store/passkeys";
+import { countKept, deleteKept, keepsDataFor } from "@/lib/store/kept";
+import { OWNER_RETENTION_DAYS } from "@/lib/voice/ownerAgent";
 import { Passkeys } from "./Passkeys";
 
 /**
@@ -27,6 +29,7 @@ export default async function DataPage() {
 
   const reads = listReads(user.id);
   const passkeys = passkeysConfigured() ? listPasskeys(user.id) : [];
+  const kept = keepsDataFor(user.email) ? countKept(user.id) : null;
 
   return (
     <main className="mx-auto flex max-w-[720px] flex-col gap-8 px-6 py-16">
@@ -96,6 +99,44 @@ export default async function DataPage() {
           </>
         )}
       </section>
+
+      {kept && (
+        <section className="border border-[var(--color-rule)] bg-[var(--color-surface)] p-5">
+          <h2 className="font-serif text-xl font-semibold">Kept on the server (owner mode)</h2>
+          <p className="mt-1 max-w-[60ch] text-sm text-[var(--color-muted)]">
+            This account is on the owner allowlist, so reads (with the CV and
+            posting text), interviews, debriefs and call transcripts are kept
+            here for evaluation: {kept.read} reads, {kept.interview} interviews,{" "}
+            {kept.debrief} debriefs, {kept.call} calls, {kept.label} sets of your own scores.
+            Your calls also run on agents ElevenLabs keeps for{" "}
+            {OWNER_RETENTION_DAYS} days to evaluate them; deleting here does not
+            delete their copy, which expires on its own.
+          </p>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <a
+              href="/api/keep?export=1"
+              className="border border-[var(--color-ink)] px-4 py-2 font-mono text-[10px] uppercase tracking-wider hover:bg-[var(--color-ink)]/5"
+            >
+              Download everything (JSON)
+            </a>
+            <form
+              action={async () => {
+                "use server";
+                const u = await currentUser();
+                if (u && keepsDataFor(u.email)) deleteKept(u.id);
+                redirect("/data");
+              }}
+            >
+              <button
+                type="submit"
+                className="border border-[var(--color-rule)] px-4 py-2 font-mono text-[10px] uppercase tracking-wider hover:border-[var(--color-block)] hover:text-[var(--color-block)]"
+              >
+                Delete everything kept
+              </button>
+            </form>
+          </div>
+        </section>
+      )}
 
       <form
         action={async () => {

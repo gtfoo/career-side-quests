@@ -40,6 +40,38 @@ export function isGrounded(quote: string, source: string): boolean {
   return normalise(source).includes(q);
 }
 
+/** Words that carry no content in speech, dropped before matching a spoken quote. */
+export const FILLERS = ["um", "uh", "er", "erm", "ah", "mm", "hmm", "mhm"];
+const FILLER_RE = new RegExp(`\\b(?:${FILLERS.join("|")})\\b`, "g");
+
+/**
+ * The words of speech, with what a transcript adds and a quote leaves out
+ * removed: fillers, cut-off words ("c- c- can"), stammered repeats ("the, the,
+ * the"), punctuation, and — last — all spacing, because the speech recogniser
+ * glues words at segment boundaries ("aclient-facing", "Stripeis") and no
+ * quote will ever reproduce that.
+ */
+export function spokenKey(s: string): string {
+  return normalise(s)
+    .replace(/\b[\p{L}]{1,3}-(?=\s)/gu, " ") // cut-off word: "c-", "uti-"
+    .replace(/[^\p{L}\p{N}'\s]/gu, " ")
+    .replace(FILLER_RE, " ")
+    .replace(/\b(\p{L}+)(?:\s+\1\b)+/gu, "$1") // "the the the" -> "the"
+    .replace(/\s+/g, "");
+}
+
+/**
+ * Is `quote` something actually said in `transcript`? The same test as
+ * isGrounded — the words must be there, in order — made blind only to the
+ * noise of speech. It cannot be satisfied by words that were not said.
+ */
+export function isSpokenGrounded(quote: string, transcript: string): boolean {
+  const q = spokenKey(quote);
+  // Spacing is gone, so the floor is in letters: about three short words.
+  if (q.length < 12) return false;
+  return spokenKey(transcript).includes(q);
+}
+
 export type ValidationIssue = {
   path: string;
   problem: string;

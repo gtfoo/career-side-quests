@@ -58,6 +58,63 @@ export type StoredState = {
   result?: unknown;
   /** Milestone ids the user has ticked. */
   progress?: string[];
+  /** When the user accepted the voice-call disclosure, so it is shown once. */
+  voiceConsentAt?: string;
+  /**
+   * Accepted the second disclosure, which adds that the CV text goes to the
+   * call. A separate field so everyone who agreed to the first one is asked
+   * again: they agreed to less.
+   */
+  voiceConsentV2At?: string;
+  /** CV edits from coach calls, tied to the read they were made against. */
+  cvEdits?: { readKey: string; edits: import("@/lib/voice/cvEdit").CvEdit[] };
+  /** Whether the live transcript is shown during calls. Off unless turned on. */
+  showTranscript?: boolean;
+  /** Short test round: a one-question interview and a short review. For testing. */
+  shortRound?: boolean;
+  /** Set when the coach screen asks the start screen to re-run the read. */
+  rerun?: boolean;
+  /**
+   * Things the user said in coach calls that the coach noted as evidence,
+   * with whether the user ticked each to keep. Only ticked ones are ever
+   * scored. Tied to the read they were said against.
+   */
+  spoken?: {
+    readKey: string;
+    items: Array<{ id: string; quote: string; requirementId?: string; ticked: boolean }>;
+  };
+  /** What a re-check carries to the start screen: the bar to reuse, the levels before, and the ticked statements. */
+  recheck?: { target: unknown; previous: Record<string, number>; spoken: string[] };
+  /**
+   * The last mock interview: what it asked about and what was said, numbered
+   * into turns. Only ever in this browser; the next interview replaces it, and
+   * the debrief page deletes it on request. The coach's review reads it.
+   */
+  interview?: {
+    readKey: string;
+    askedIds: string[];
+    turns: import("@/lib/pipeline/debrief").Turn[];
+    endedAt: string;
+    /** A short test round: one question, so the debrief has one finding. */
+    short?: boolean;
+  };
+  /** Owner mode: the owner's own scores of an interview, for eval 2. */
+  labels?: { endedAt: string; levels: import("@/lib/evals/metrics").HumanLabels };
+  /** The scored debrief, keyed to the interview it scored by its end time. */
+  debrief?: { endedAt: string; result: import("@/lib/pipeline/debrief").Debrief };
+  /**
+   * The CV as it was before the first re-check applied coach edits. Edits
+   * change `docs`; this never changes, so the original can always come back.
+   */
+  originalDocs?: StoredDoc[];
+  /** Each re-check that applied edits, newest last: when, and which lines changed. */
+  cvVersions?: Array<{ at: string; edits: Array<{ original: string; proposed: string }> }>;
+  /**
+   * How the last coach call ended: which kind it was, and the coach's closing
+   * lines (where it names the one thing to practise). Sent to the follow-up
+   * call after a re-check, so the coach picks up where it left off.
+   */
+  lastCoach?: { kind: "review" | "walkthrough"; endedAt: string; closing: string[] };
 };
 
 /**
@@ -158,4 +215,9 @@ export function storedSize(): number {
   } catch {
     return 0;
   }
+}
+
+/** Which read something on this device belongs to — edits, notes, interviews. */
+export function readKeyOf(read: { capturedAt: string; target: { title: string } }): string {
+  return `${read.capturedAt}|${read.target.title}`;
 }

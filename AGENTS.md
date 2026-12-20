@@ -1,5 +1,125 @@
 # Working on Career Side Quests
 
+## Voice: the mock interview and coach
+
+Built in the fork `gtfoo/eleven-labs-interview` (2026-10-14 to 10-16) and merged
+back here on 2026-12-20 with its history, so this repo now carries both. The
+fork's deployment at `eleven-labs-interview.gtfoo.com` is a separate service and
+is **not** this app. This app deploys as `career-side-quests` on port 3002 —
+see `INFRA.md`. The fork's identity arrived in `product.ts`, the `deploy.sh`
+defaults and the CI concurrency group on merge, silently, because none of it
+conflicted; all three were reset. A merge in either direction re-arms that
+trap, so check those three after any future one.
+
+- **Voice is allowlisted, default-deny** (owner, 2026-12-20). `VOICE_ALLOWED_FOR`
+  (comma-separated emails) decides who may start a call or have an interview
+  scored, because both spend the owner's money. Unset means nobody. Before
+  this, the only test was "signed in" — and sign-in is open to any email — so
+  any account could start a paid call. `mayUseVoice()` in `src/lib/voice/gate.ts`
+  is checked in the session and debrief routes before anything is minted or
+  scored, and `/api/voice/status` only reports `on` to an allowlisted account,
+  so the public is never shown a feature it cannot use.
+- **`VOICE_ALLOWED_FOR` is not `KEEP_DATA_FOR`, and must not be merged with
+  it.** One decides who may *spend*; the other whose personal data the server
+  *keeps*. A tester given voice access goes in the first only, so their CV and
+  transcripts stay in their own browser. Owner mode implies voice access, one
+  way: whoever is kept is the owner.
+- **`agents/ids.json` is empty here on purpose.** The fork's ids named agents
+  whose `check_github` tool is baked, server-side at ElevenLabs, to call back
+  to the fork's URL; reused here, every GitHub check from this app's interviews
+  would have hit the other site. Voice stays off ("no agent id") until
+  `npm run push-agents -- --confirm` creates this app's own agents from
+  `agents/`, whose tool URL now names this host.
+- **The app is public, so design for strangers** (owner, 2026-12-20). The
+  read, the CV and every transcript stay in the visitor's browser. `kept.ts`
+  warned that opening to the public needs consent, retention limits and an
+  export path before storing other people's data — that holds as long as
+  `KEEP_DATA_FOR` names the owner and nobody else. Keep it that way.
+- **Owner mode is the one exception to the rule below** (owner, 2026-10-16).
+  Accounts listed in `KEEP_DATA_FOR` (env, comma-separated emails) have their
+  reads (CV and posting text included), interviews, debriefs and call
+  transcripts kept server-side in the `kept` table (`src/lib/store/kept.ts`),
+  for evals and history. Sign-in is open to anyone, so never key this on
+  "signed in" — only on the allowlist. The page copy changes for those
+  accounts, because "nothing is kept" would be false for them. **Before
+  opening the app to the public, this must be reviewed** — the open task in
+  `TASKS.md` lists what.
+- **Nothing personal is stored on the server.** The read already lives in the
+  browser (`src/lib/store/local.ts`); voice features follow that. The one
+  exception the owner approved: statements the user *explicitly ticks* after a
+  call, kept as short quotes and deleted with the read. The CV and job text are
+  never stored. The last interview's transcript and debrief live in the
+  browser too (the coach's review needs the transcript); the next interview
+  replaces them, and the debrief page deletes them on request.
+  **Owner mode is the exception to all of this** (2026-10-16): for accounts on
+  `KEEP_DATA_FOR`, reads, CVs and transcripts are kept on the server, and calls
+  run on owner copies of the agents that ElevenLabs keeps for 30 days to
+  evaluate them (`src/lib/voice/ownerAgent.ts`). Everyone else's calls stay
+  zero-retention. Never route a non-allowlisted account to an owner agent.
+- **The flow is read → interview → coach review** (owner, 2026-10-15). The
+  review covers the answers *and* the CV; its `note_evidence` may quote the
+  interview as well as the review call. The walkthrough is the secondary path,
+  and leads only on a long shot.
+- **One interviewer: a hiring manager who also covers the recruiter screen**
+  (owner, 2026-10-15). The recruiter agent was removed from `agents/`; its
+  ElevenLabs agent still exists, unused. The plan is fixed before the call by
+  `interviewPlan()`, so the debrief scores exactly what was asked.
+- **The debrief is scored in code after one model call** (`debrief.ts`): a
+  quote must be the candidate's own turn, never the interviewer's; a short
+  agreeing reply caps at 1; undersold/unsupported is arithmetic against the CV
+  levels. `debrief.ts` must stay pure — the pages import it; the model call is
+  in `debriefScore.ts`. Each example is also broken into STAR-R (Situation,
+  Task, Action, Result, Reflection; owner, 2026-10-17), every part a checked
+  quote of the candidate's own words. STAR-R is for coaching and never moves
+  the level.
+- **Spoken quotes are matched with `isSpokenGrounded`, not `isGrounded`.** The
+  recogniser glues words at segment boundaries ("aclient-facing") and keeps
+  every "um"; a model quoting the same words cleanly would otherwise fail and
+  drop the level to 0. It ignores spacing, fillers, cut-off and repeated words
+  only — dropped or changed words still fail. Use it for anything checked
+  against a call transcript (debrief, `note_evidence`); CV text keeps
+  `isGrounded`.
+- **Delivery is counted in code** (`delivery()` in `debrief.ts`): fillers,
+  restarts, answer length from when the floor passed to the user. The coach
+  answers "too many ums?" from those counts.
+- **The coach's review can edit the CV.** `useCvWork` holds the edit/note/
+  re-check logic for both the walkthrough and the review; a good retry becomes
+  a CV line in the same call.
+- **The coach is one agent with three modes** (`{{mode}}`: walkthrough,
+  followup after a re-check, debrief). ElevenLabs fills every `{{name}}` in a prompt, so every brief sends
+  every variable the prompt names — `npm test` checks this for both agents.
+- **The uploaded CV is never overwritten.** A re-check with accepted edits
+  sets `originalDocs` aside once and records a version; "Restore original"
+  puts it back.
+- **Quick read is the default** (see "Model choice is empirical").
+- **CV edits may keep numbers that are already in the original line, or that
+  the user said aloud** in the call or the interview (added 2026-10-16). Any
+  other number must still be a `{{placeholder}}` — the rule is "never invent",
+  and a figure the user wrote or said is not invented. The coach's own speech
+  never counts (`checkEdit` in `src/lib/voice/cvEdit.ts`).
+- **Voice agents are code in `agents/`**, pushed with `npm run push-agents --
+  --confirm` (ids land in `agents/ids.json`). Every agent runs in ElevenLabs'
+  zero-retention mode with voice recording off and auth on, on a model
+  `agentLlmSafe()` clears — `npm test` fails if a committed config drifts.
+  **Every agent must name its own backup LLMs** (`backup_llm_config`,
+  preference `override`), each cleared by `agentLlmSafe()`. ElevenLabs falls
+  back to its own list when the model is slow or fails, and that list starts
+  with Gemini, so an agent left on the default can send a CV to a provider
+  this app refuses. `push-agents` and `npm test` both enforce it (2026-10-17).
+- **No webhook, and ElevenLabs keeps nothing.** The browser receives every
+  transcript line during the call, so the transcript is captured there and sent
+  with the read for scoring. No public endpoint, no stored transcript.
+- **Voice is off until ElevenLabs is opted out of training.** Their terms train
+  by default and the opt-out is an account setting the API cannot see, so
+  `mayTrainOnInput("elevenlabs")` stays true until
+  `ELEVENLABS_TRAINING_OPTED_OUT=true` — the Google paid-tier pattern. Voice
+  also needs `VOICE_ENABLED=1`, `ELEVENLABS_API_KEY` and a signed-in user.
+- **Node's `fetch` ignores `HTTPS_PROXY`.** Behind a proxy (the cloud sandbox),
+  run scripts that call ElevenLabs with `NODE_USE_ENV_PROXY=1`.
+- **The result is framed as readiness, never odds.** The app can say how much
+  of the bar is evidenced and where; it has no hiring outcomes to calibrate a
+  probability against.
+
 ## Shared droplet contract
 
 Infra facts, the deploy lock, ownership, and the current phase are shared
@@ -149,12 +269,39 @@ pass is meant to run on a *different lab's* model than the scoring pass, because
 same-model self-critique shares the same blind spots. Set the provider per stage
 via env, and settle disputes by measurement rather than by preference.
 
-**There is no `evals/` directory.** This file claimed one twice, as the place
-model disputes are settled. Nothing is there, so today a model question has no
-empirical answer available — which came up when Jev was proposed and had to be
-declined partly on that ground. `npm run spike` and `npm run measure` compare
-runs and cost a model call each; a real eval set is unbuilt and is in
-`TASKS.md`.
+**`evals/` exists as of 2026-10-16 — see `evals/README.md`.** It used to be
+claimed here while nothing was there. Four evals: the quick read against a
+different lab's detailed read (1), the debrief against the owner's own scores
+(2), agent behaviour as ElevenLabs tests on a fictional candidate (3a), and
+rule checks plus latency over real calls (3b). They run on the owner-mode
+export in `evals/data/`, which is gitignored: it holds a real CV, and a private
+repo is not a reason to commit one. Each reference comes from a different lab
+from what it tests, or from the owner. Results exist only once the owner has
+data and has approved the spend: until then, model questions still have no
+measured answer.
+
+**`/admin` runs the evals in the product** (owner allowlist only, 404 for
+everyone else). The free evals are computed from the `kept` records on each
+load. The paid ones and the AI review run from buttons, in the background,
+into `eval_runs`. Inside the server, models are chosen with `withModels()`,
+never by setting `MODEL_*` in `process.env`, which would change the model of
+every concurrent user's read. Records are stamped with the build commit and
+agent-config fingerprints (`src/lib/evals/version.ts`), so results group by
+version.
+
+**The quick read is an owner decision, not a measured one (2026-10-13).** It is
+the default mode: requirements from the posting on a fast model, then every
+requirement scored in ONE streamed call straight against the CV text
+(`src/lib/pipeline/quick.ts`). It knowingly accepts the batch risks described
+on `matchBatch()` — halo, position, squeezed counter-evidence — in exchange for
+an answer in well under a minute instead of ~6. It is stricter than the
+detailed read in one way: an unfound quote is removed, not kept with a flag,
+and a level left without a grounded quote drops to 0. The detailed read is
+unchanged and remains the reference. Until the eval set exists, the check is
+the quick-vs-detailed comparison in `TASKS.md`; if quick drops counter-evidence
+badly, raise `QUICK_EFFORT` before shipping. The fast models (`FAST` in
+`src/lib/llm.ts`) are placeholders until `npm run measure -- --mode quick`
+times them.
 
 Preference order is **OpenAI → Anthropic → Google**. The first provider with a
 key becomes the primary; the next distinct one runs the adversarial pass. This

@@ -22,7 +22,7 @@ import { checkIds, checkQuotes, withValidation } from "./validate";
  * requests issued in parallel all miss a cache none of them has written yet.
  */
 
-const MATCH_SYSTEM = `You judge whether a candidate's evidence meets ONE specific requirement.
+export const MATCH_SYSTEM = `You judge whether a candidate's evidence meets ONE specific requirement.
 
 You are a skeptical reviewer, not an encouraging one. Resumes are written to
 persuade, and the default failure of this task is being too generous.
@@ -331,6 +331,8 @@ export async function matchAll(args: {
   target: JobTarget;
   profile: CandidateProfile;
   candidateSource: string;
+  /** Called as each requirement finishes, so the UI can show it early. */
+  onMatch?: (m: RequirementMatch) => void;
 }) {
   const scored = args.target.requirements.filter(
     (r) => r.kind !== "eligibility",
@@ -341,15 +343,20 @@ export async function matchAll(args: {
   // batch alternative is cheaper; whether it is as honest is measurable, not
   // arguable. MATCH_STRATEGY=batch to compare.
   if (process.env.MATCH_STRATEGY === "batch") {
-    return matchBatch({ ...args, requirements: scored });
+    const all = await matchBatch({ ...args, requirements: scored });
+    for (const r of all) args.onMatch?.(r.match);
+    return all;
   }
 
   // The first call runs alone so it can write the shared prompt-cache prefix;
   // the rest then read it instead of each paying to rewrite it.
+  const one = async (requirement: Requirement) => {
+    const r = await matchRequirement({ ...args, requirement });
+    args.onMatch?.(r.match);
+    return r;
+  };
   const [first, ...rest] = scored;
-  const head = await matchRequirement({ ...args, requirement: first! });
-  const tail = await pooled(rest, concurrency(), (requirement) =>
-    matchRequirement({ ...args, requirement }),
-  );
+  const head = await one(first!);
+  const tail = await pooled(rest, concurrency(), one);
   return [head, ...tail];
 }

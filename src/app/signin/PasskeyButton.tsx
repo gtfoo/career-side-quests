@@ -17,7 +17,7 @@ import { signIn } from "next-auth/webauthn";
  * override in src/auth.ts enforces. Adding one lives behind a session, on
  * /data.
  */
-export function PasskeyButton() {
+export function PasskeyButton({ next = "/data" }: { next?: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -25,7 +25,7 @@ export function PasskeyButton() {
     setBusy(true);
     setError(null);
     try {
-      await signIn("passkey", { action: "authenticate", redirectTo: "/data" });
+      await signIn("passkey", { action: "authenticate", redirectTo: next });
     } catch (err) {
       // Dismissing the prompt throws as well, and telling someone something
       // went wrong because they changed their mind is noise.

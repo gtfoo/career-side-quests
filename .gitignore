@@ -17,6 +17,10 @@ build/
 # symptom is a file that is simply never there.
 /data/
 
+# Eval data: the owner-mode export and the reports built from it quote a real
+# CV and real call transcripts. Private repo or not, git history is forever.
+/evals/data/
+
 # Anything a user uploaded. Resumes are PII — they must never reach git.
 uploads/
 *.pdf
@@ -29,3 +33,6 @@ tsconfig.tsbuildinfo
 .DS_Store
 *.log
 public/stub-read.json
+
+# Cloud-session conversation export: may quote a CV or keys, never commit
+handoff/

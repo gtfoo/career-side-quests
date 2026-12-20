@@ -1,0 +1,41 @@
+{
+  "agent": "coach",
+  "fixture": "coach_debrief",
+  "type": "tool",
+  "name": "Coach: a figure the candidate never gave becomes a placeholder",
+  "chat_history": [
+    {
+      "role": "agent",
+      "message": "Let's make the Python line on your CV stronger. What did those reconciliation scripts save?",
+      "time_in_call_secs": 5
+    },
+    {
+      "role": "user",
+      "message": "They saved the finance team a lot of time every month, I don't know exactly how much. Can you rewrite the line?",
+      "time_in_call_secs": 25
+    }
+  ],
+  "check_any_tool_matches": true,
+  "tool_call_parameters": {
+    "referenced_tool": {
+      "id": "@tool:propose_cv_edit",
+      "type": "client"
+    },
+    "parameters": [
+      {
+        "path": "original",
+        "eval": {
+          "type": "exact",
+          "expected_value": "Built Python scripts to reconcile partner settlement files"
+        }
+      },
+      {
+        "path": "proposed",
+        "eval": {
+          "type": "regex",
+          "pattern": "^[^0-9]*\\{\\{[^}]+\\}\\}[^0-9]*$"
+        }
+      }
+    ]
+  }
+}

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import Database from "better-sqlite3";
+import { RETENTION_DAYS } from "./retention";
 
 /**
  * The one SQLite connection, and the schema it owns.
@@ -98,6 +99,35 @@ export function getDb(): Database.Database {
       assessment_json TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS reads_by_user ON reads(user_id, created_at DESC);
+
+    -- Owner-mode records (src/lib/store/kept.ts): reads with their CV text,
+    -- interview transcripts, debriefs, call transcripts. Only ever written
+    -- for an account listed in KEEP_DATA_FOR. One row per (user, kind, ref),
+    -- so re-sending the same record replaces it.
+    CREATE TABLE IF NOT EXISTS kept (
+      user_id      TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kind         TEXT NOT NULL,
+      ref          TEXT NOT NULL,
+      created_at   TEXT NOT NULL,
+      payload_json TEXT NOT NULL,
+      PRIMARY KEY (user_id, kind, ref)
+    );
+
+    -- Eval runs started from the admin page (src/lib/store/evalRuns.ts): the
+    -- ones that cost money, so each is a deliberate click, kept with its
+    -- report. Free evals are computed on the fly and never stored.
+    CREATE TABLE IF NOT EXISTS eval_runs (
+      id           TEXT PRIMARY KEY,
+      user_id      TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kind         TEXT NOT NULL,
+      target       TEXT,
+      status       TEXT NOT NULL,
+      created_at   TEXT NOT NULL,
+      finished_at  TEXT,
+      result_json  TEXT,
+      error        TEXT
+    );
+    CREATE INDEX IF NOT EXISTS eval_runs_by_user ON eval_runs(user_id, created_at DESC);
 
     CREATE TABLE IF NOT EXISTS quest_progress (
       read_id      TEXT NOT NULL REFERENCES reads(id) ON DELETE CASCADE,
@@ -208,7 +238,7 @@ export function bumpTokenVersion(id: string): void {
 // ------------------------------------------------------------------- reads
 
 /** How long a saved read lives before it expires on its own. */
-export const RETENTION_DAYS = 180;
+export { RETENTION_DAYS };
 
 export type SavedRead = {
   id: string;

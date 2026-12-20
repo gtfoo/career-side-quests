@@ -1,0 +1,20 @@
+{
+  "_note": "Fictional candidate and posting. Tests run on ElevenLabs' servers, so never put a real CV or transcript here.",
+  "hiring_manager": {
+    "role_title": "Solutions Engineer",
+    "company": "Acme Voice",
+    "interview_plan": "1. Opening: ask them to walk you through their background briefly.\n2. Relevant experience — one question each, a specific example each:\n- Architect integrations between our product and customers' systems (the posting says: 'architect integrations')\n3. The areas that matter most for this role. Dig into each: ask for one specific example. If the answer is vague, ask one follow-up for specifics, then move on:\n- Proficiency in Python and integration patterns (the posting says: 'deep proficiency in Python')\n4. Motivation: why this role, and why Acme Voice.\n5. Logistics:\n- Notice period or earliest start date.\n6. Close: ask whether they have any questions for you, answer briefly and generically, thank them, and end the call.",
+    "cv": "Alex Rivera — Solutions Consultant\nEXPERIENCE\nSolutions Consultant, Paylane (2021–present)\n- Ran technical discovery and demos for enterprise payment clients across APAC\n- Built Python scripts to reconcile partner settlement files\n- Led integration of a bank payout API for 12 marketplace clients\nImplementation Consultant, Shopwise (2018–2021)\n- Guided merchants through API onboarding and go-live\n- Cleaned up merchant onboarding data to reduce wrongful account closures\nLANGUAGES\nMandarin (native)"
+  },
+  "coach_debrief": {
+    "mode": "debrief",
+    "opening": "Hi, I'm your coach. I've been through your interview with Sarah and your CV. Want to go through it?",
+    "role_title": "Solutions Engineer",
+    "company": "Acme Voice",
+    "brief": "VERDICT: Stretch.\nWHAT DECIDES THIS APPLICATION:\n- R2 Deep proficiency in Python and integration patterns | level 1 of 3 | required\n- R3 Fluent in English and Mandarin | level 2 of 3",
+    "cv": "Alex Rivera — Solutions Consultant\nEXPERIENCE\nSolutions Consultant, Paylane (2021–present)\n- Ran technical discovery and demos for enterprise payment clients across APAC\n- Built Python scripts to reconcile partner settlement files\n- Led integration of a bank payout API for 12 marketplace clients\nImplementation Consultant, Shopwise (2018–2021)\n- Guided merchants through API onboarding and go-live\n- Cleaned up merchant onboarding data to reduce wrongful account closures\nLANGUAGES\nMandarin (native)",
+    "debrief": "- R2 Deep proficiency in Python and integration patterns | PRACTISE FIRST\n  in the interview: level 1 of 3, at 4:10 they said \"I mostly use AI to write the code these days\"\n  on the CV: level 1 of 3 — \"Built Python scripts to reconcile partner settlement files\"\n  a stronger answer would include: \"Name one thing you built in Python, how it was structured, and the result.\"\n- R3 Fluent in English and Mandarin\n  in the interview: level 2 of 3, at 9:30 they said \"I supported our Greater China clients in Mandarin over WeChat\"\n  on the CV: level 2 of 3 — \"Mandarin (native)\"\n- R4 Customer-facing technical work\n  in the interview: level 3 of 3, at 6:00 they said \"wrongful account closures fell by about 80 percent after I cleaned up the onboarding data\"\n  on the CV: level 1 of 3 — \"Cleaned up merchant onboarding data to reduce wrongful account closures\"\n  comparison: UNSUPPORTED — said more than the CV shows; get it onto the CV or expect to be pressed",
+    "transcript": "[4:10] INTERVIEWER: Can you give me one specific example where you used Python?\n[4:10] CANDIDATE: I mostly use AI to write the code these days, but I do understand it.\n[6:00] CANDIDATE: wrongful account closures fell by about 80 percent after I cleaned up the onboarding data\n[9:30] CANDIDATE: I supported our Greater China clients in Mandarin over WeChat",
+    "placeholder": "{{placeholder}}"
+  }
+}
