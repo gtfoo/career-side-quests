@@ -37,10 +37,17 @@ date.
       `from: owner, 2026-12-20 · whitelisted to the owner and one designated email`
 
 - [ ] **Decide what happens to `eleven-labs-interview.gtfoo.com`.** Its code now
-      lives here. Until decided it keeps running on its own agents, env and port
-      3005, unaffected by this merge. If it is retired, its ElevenLabs agents and
-      tests should be deleted from the dashboard too — idle they bill nothing, but
-      two sets of near-identical agents is confusing.
+      lives here. **Paused since 2026-12-14** on the owner's instruction (unit
+      disabled, Caddy answers 503; droplet, 2026-12-20).
+      **This app's live voice borrows the fork's two zero-retention agents**
+      (droplet set the keys 2026-12-20). So:
+      - **Do not delete the fork's ElevenLabs agents** while that is true — it
+        would take voice down here. Run `npm run push-agents -- --confirm` and
+        switch this app's env to its own ids first.
+      - While the fork is paused, the coach's `check_github` fails: the agents'
+        tool URL names the fork's host. Interviews don't use it and are
+        unaffected; the coach just can't look at a GitHub profile.
+      Once this app has its own agents, the fork and its agents can go.
       `from: this agent · merge 2026-12-20 · owner's call`
 
 - [ ] **Review owner-mode data storage before this app is opened to anyone
