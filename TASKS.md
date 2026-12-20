@@ -91,12 +91,16 @@ date.
       no write access to the droplet.
       `from: owner asked for passkeys · blocked on one env line`
 
-- [ ] **`AUTH_SECRET` in `.env.local` ends with a stray quote** — 45 characters,
-      a trailing `"` with no opening one. Harmless while both sides read the
-      same string, and sign-in works, but it means the secret is not what was
-      intended and a regeneration would change behaviour silently. Worth
-      checking the production copy has not got the same.
-      `from: this agent · found while minting a test session`
+- [ ] **`AUTH_SECRET`: check the production copy has no stray quote.** Local
+      half settled 2026-12-20: the `.env.local` line ends in an unmatched `"`, but
+      Next's env loader drops it and resolves 44 characters — exactly a full
+      `openssl rand -base64 32` secret — so local is full strength and unaffected.
+      (An August test login failed because a hand-rolled extraction kept the quote
+      and so signed with a different secret; load env with `@next/env` instead.)
+      Production reads a systemd `EnvironmentFile`, a different parser that may
+      keep the quote. Harmless while consistent, but worth one look by whoever
+      holds the box.
+      `from: this agent · found while minting a test session · local half closed
 
 - [ ] **Measure the quick read, then compare it with the detailed one.** Both
       cost model calls, so both wait on the owner's `--allow-spend`:

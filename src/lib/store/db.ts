@@ -329,8 +329,31 @@ export function deleteAllReads(userId: string): number {
 }
 
 /** Remove the account and everything cascading from it. */
+/**
+ * Delete an account and everything the server holds for it.
+ *
+ * Every table keyed on a user cascades from `users` — accounts, passkeys,
+ * saved reads (and their quest progress), owner-mode `kept` rows, eval runs —
+ * with foreign keys switched on at open. The one that does not is
+ * `verification_tokens`, keyed on the email address rather than the id, so an
+ * unredeemed sign-in link would outlive the account it belonged to. Deleted
+ * here explicitly, in the same transaction so a failure leaves nothing half-done.
+ *
+ * This function was correct and tested for months while nothing called it, so
+ * the page promising "until you delete the account" described a path no user
+ * could take. The route is /data.
+ */
 export function deleteAccount(userId: string): void {
-  getDb().prepare(`DELETE FROM users WHERE id = ?`).run(userId);
+  const db = getDb();
+  db.transaction(() => {
+    const row = db.prepare(`SELECT email FROM users WHERE id = ?`).get(userId) as
+      | { email: string | null }
+      | undefined;
+    if (row?.email) {
+      db.prepare(`DELETE FROM verification_tokens WHERE lower(identifier) = lower(?)`).run(row.email);
+    }
+    db.prepare(`DELETE FROM users WHERE id = ?`).run(userId);
+  })();
 }
 
 /** Nightly sweep. Retention that is not enforced is not a retention policy. */
@@ -338,4 +361,27 @@ export function purgeExpired(): number {
   return getDb()
     .prepare(`DELETE FROM reads WHERE expires_at <= ?`)
     .run(new Date().toISOString()).changes;
+}
+
+/**
+ * Delete sign-in links that expired unused. Each row is the email address of
+ * someone who asked for a link and never clicked it — a stranger's address,
+ * kept forever, for a link that stopped working after 15 minutes.
+ */
+export function purgeExpiredTokens(): number {
+  return getDb()
+    .prepare(`DELETE FROM verification_tokens WHERE expires <= ?`)
+    .run(new Date().toISOString()).changes;
+}
+
+/**
+ * The retention sweep the running app actually performs (src/instrumentation.ts).
+ *
+ * purgeExpired() existed and was tested, and nothing called it. Expired reads
+ * were hidden from every query, so the page looked right, but the rows stayed
+ * in the database and in every weekly backup — while users were told saved
+ * reads "expire on their own after 180 days". Hiding is not expiring.
+ */
+export function sweepExpired(): { reads: number; tokens: number } {
+  return { reads: purgeExpired(), tokens: purgeExpiredTokens() };
 }

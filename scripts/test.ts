@@ -608,13 +608,59 @@ section("saved reads belong to exactly one account");
     target: {},
     assessment: {},
   });
+  // Sign-in tokens are keyed on the EMAIL, not the user id, so they are the one
+  // table the cascade from users does not reach.
+  const tok = (who: string, mins: number) =>
+    conn
+      .prepare(`INSERT INTO verification_tokens (identifier, token, expires) VALUES (?, ?, ?)`)
+      .run(who, `t-${who}-${mins}`, new Date(Date.now() + mins * 60_000).toISOString());
+  tok("BOB@example.com", 10); // stored in a different case from users.email
+  tok("alice@example.com", 10);
   db.deleteAccount("bob");
   check("account deletion cascades to reads", db.listReads("bob").length, 0);
+  check("and removes that account row", conn.prepare(`SELECT COUNT(*) AS n FROM users WHERE id = 'bob'`).get(), { n: 0 });
+  check(
+    "and the pending sign-in link for that email, whatever its case",
+    conn.prepare(`SELECT COUNT(*) AS n FROM verification_tokens WHERE lower(identifier) = 'bob@example.com'`).get(),
+    { n: 0 },
+  );
+  check(
+    "but not anyone else's",
+    conn.prepare(`SELECT COUNT(*) AS n FROM verification_tokens WHERE identifier = 'alice@example.com'`).get(),
+    { n: 1 },
+  );
+
+  // The sweep the running app performs, rather than the function alone.
+  tok("stranger@example.com", -5); // asked for a link, never clicked it
+  const swept = db.sweepExpired();
+  check("the sweep removes sign-in links that expired unused", swept.tokens, 1);
+  check(
+    "and leaves one still valid",
+    conn.prepare(`SELECT COUNT(*) AS n FROM verification_tokens WHERE identifier = 'alice@example.com'`).get(),
+    { n: 1 },
+  );
 
   conn.close();
   rmSync(tmp, { force: true });
   rmSync(`${tmp}-wal`, { force: true });
   rmSync(`${tmp}-shm`, { force: true });
+}
+
+section("promises to users have a caller, not just a function");
+
+{
+  // Both broken promises found on 2026-12-20 had the same shape. purgeExpired()
+  // and deleteAccount() were correct and tested, and nothing in the app called
+  // either — so "reads expire after 180 days" and "until you delete the
+  // account" described paths that did not exist, and a green suite said
+  // otherwise. These read the callers themselves.
+  const inst = readFileSync(join("src", "instrumentation.ts"), "utf8");
+  ok("the server runs the retention sweep", /sweepExpired\(\)/.test(inst));
+  ok("and repeats it, not only at startup", /setInterval\(\s*sweep/.test(inst));
+  const page = readFileSync(join("src", "app", "data", "page.tsx"), "utf8");
+  ok("an account can be deleted from the account page", /deleteAccount\(u\.id\)/.test(page));
+  ok("only after a confirmation the server checks", /form\.get\("confirm"\) !== "yes"/.test(page));
+  ok("and with the session re-read inside the action", /"use server";\s*const u = await currentUser\(\);[\s\S]{0,400}deleteAccount/.test(page));
 }
 
 section("the adapter satisfies the WebAuthn provider");

@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { currentUser, passkeysConfigured, signOut } from "@/auth";
+import { currentUser, passkeysConfigured, reportUserCounts, signOut } from "@/auth";
 import { PRODUCT } from "@/config/product";
-import { listReads, deleteAllReads } from "@/lib/store/db";
+import { listReads, deleteAllReads, deleteAccount } from "@/lib/store/db";
 import { listPasskeys } from "@/lib/store/passkeys";
 import { countKept, deleteKept, keepsDataFor } from "@/lib/store/kept";
 import { OWNER_RETENTION_DAYS } from "@/lib/voice/ownerAgent";
@@ -151,6 +151,47 @@ export default async function DataPage() {
           Sign out
         </button>
       </form>
+
+      {/* Last on the page, and behind a confirmation the SERVER checks: the
+          checkbox's `required` is a convenience, not the guard, because a form
+          can be posted without the browser enforcing it. */}
+      <section className="border border-[var(--color-block)]/50 bg-[var(--color-surface)] p-5">
+        <h2 className="font-serif text-xl font-semibold">Delete your account</h2>
+        <p className="mt-1 max-w-[60ch] text-sm text-[var(--color-muted)]">
+          Removes your account and everything this server holds for it: your
+          email address, saved reads, passkeys
+          {kept ? ", and everything kept in owner mode" : ""}. This cannot be
+          undone. Anything in this browser was never on the server and is not
+          touched — clear it from the read screen.
+          {kept
+            ? ` ElevenLabs' copies of your owner-mode calls are outside this app and expire on their own after ${OWNER_RETENTION_DAYS} days.`
+            : ""}
+        </p>
+        <form
+          className="mt-4 flex flex-col items-start gap-3"
+          action={async (form: FormData) => {
+            "use server";
+            const u = await currentUser();
+            // Re-read the session inside the action: the user in the closure
+            // was captured at render and must not be what authorises this.
+            if (!u || form.get("confirm") !== "yes") redirect("/data");
+            deleteAccount(u.id);
+            reportUserCounts();
+            await signOut({ redirectTo: "/" });
+          }}
+        >
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" name="confirm" value="yes" required />
+            I understand this deletes my account for good.
+          </label>
+          <button
+            type="submit"
+            className="border border-[var(--color-block)] px-4 py-2 font-mono text-[10px] uppercase tracking-wider text-[var(--color-block)] hover:bg-[var(--color-block)]/10"
+          >
+            Delete my account
+          </button>
+        </form>
+      </section>
     </main>
   );
 }
