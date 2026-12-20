@@ -315,7 +315,11 @@ everything — `.nvmrc`, `nvm use`, and the constructing `better-sqlite3` guard,
 which runs under whatever Node the shell already has. This config pinned
 `node/v20.20.2` in its `PATH` while `.nvmrc` said 22, so starting the dev server
 from it loaded an addon built for the wrong ABI and every database request
-failed. It now sources nvm and runs bare `nvm use`, which reads `.nvmrc`; the
+failed. It now sources nvm by absolute path and runs bare `nvm use`, which reads
+`.nvmrc`. **No `$VARS` in that command:** the launcher expands them itself, to
+nothing, so `"$HOME/.nvm"` reached bash as `/nvm.sh` and the server never
+started. That version was "verified" by running the same line from a script,
+which is not the path the launcher takes — test it with `preview_start`. The
 `&&` chain means a failure to select stops the server rather than silently
 serving on the wrong runtime. gtfoo keeps a second config for this app in their
 own `launch.json`, also on 3002 — if this port ever moves, theirs goes stale
