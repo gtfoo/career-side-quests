@@ -1,6 +1,7 @@
 # Voice: coach, mock interview, debrief
 
-A fork of Career Side Quests that adds a voice layer on top of the read. The
+The voice layer on top of the read (built in the eleven-labs-interview fork,
+merged back 2026-12-20). The
 read tells you where you stand against a job posting. The voice layer helps
 you close the gap: find the evidence your CV leaves out and get it onto the
 page, then rehearse saying it to a hiring manager.
