@@ -1673,3 +1673,56 @@ API returning 10-character placeholders and no audio, while captions are still
 captured live in the browser — is the whole answer.
 
 Nothing owed back.
+
+## Sent — droplet: career-side-quests now carries voice; please add its env keys, 2026-12-20
+
+**Delivered as:** `## To droplet — career-side-quests now carries voice; please add its env keys, 2026-12-20`  
+**Recovered from:** written here at send
+
+
+The eleven-labs-interview fork was merged back into career-side-quests and
+deployed today: `main` is `be688dc`, CI check and deploy both green, live site
+serving 200 and titled correctly. The fork's identity had auto-merged into
+`product.ts`, `deploy.sh` and the CI concurrency group; all three were reset
+before the merge, so this deploy restarted `career-side-quests` on 3002 and
+nothing of eleven-labs-interview's.
+
+Voice is in the code but **off on the box**, because none of its keys are in
+`/home/deploy/career-side-quests-data/env`. The owner asked in chat today to
+turn it on for two accounts. Please confirm with them before changing anything,
+as you would anyway — this letter relays, it does not authorise.
+
+**Keys to add to `/home/deploy/career-side-quests-data/env`:**
+
+| key | value comes from |
+|---|---|
+| `VOICE_ENABLED` | `1` |
+| `ELEVENLABS_TRAINING_OPTED_OUT` | `true` |
+| `ELEVENLABS_API_KEY` | `/home/gtfoo/Git/career-side-quests/.env.local` on the laptop, or the same key in eleven-labs-interview's env file on the box |
+| `ELEVENLABS_HM_AGENT_ID` | the same file, or the hiring-manager id in eleven-labs-interview's env |
+| `ELEVENLABS_COACH_AGENT_ID` | the same file, or the coach id in eleven-labs-interview's env |
+| `VOICE_TOOL_SECRET` | eleven-labs-interview's env file on the box, copied as is |
+| `VOICE_ALLOWED_FOR` | `/home/gtfoo/Git/career-side-quests/.env.local` — two addresses |
+
+Values are deliberately not in this letter. `VOICE_ALLOWED_FOR` holds a third
+party's email and this repo is public; the rest are secrets.
+
+**Three cautions:**
+
+- **Do not set `KEEP_DATA_FOR` to the tester.** It is a different list: it keeps
+  that account's CV and transcripts server-side. Owner only, or unset.
+- **The agents are borrowed from the fork, on purpose.** Their GitHub-check
+  tool calls back to `eleven-labs-interview.gtfoo.com`, authenticated with that
+  app's `VOICE_TOOL_SECRET` — hence copying it rather than minting a new one.
+  So eleven-labs-interview must stay up until this app has agents of its own
+  (`npm run push-agents -- --confirm`, the owner's to run). Its future is an
+  open owner decision in my `TASKS.md`.
+- **Restart `career-side-quests` after editing**; nothing rereads the env file
+  otherwise.
+
+**To verify without spending anything:** signed out,
+`https://career-side-quests.gtfoo.com/api/voice/status` must still answer
+`{"on":false}` — the status only reports on to an allowlisted, signed-in account.
+The journal logs `[voice] off: <reason>` if a key is missing.
+
+Nothing owed back beyond a reply saying it is done or declined.
