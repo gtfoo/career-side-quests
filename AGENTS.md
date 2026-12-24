@@ -9,7 +9,12 @@ is **not** this app. This app deploys as `career-side-quests` on port 3002 —
 see `INFRA.md`. The fork's identity arrived in `product.ts`, the `deploy.sh`
 defaults and the CI concurrency group on merge, silently, because none of it
 conflicted; all three were reset. A merge in either direction re-arms that
-trap, so check those three after any future one.
+trap, so check those three after any future one — **and a fourth,
+`src/lib/report.ts`'s `APP`**, the name usage and user counts are filed under
+in the shared usage directory (gtfoo, 2026-12-24). The fork has carried this
+app's name there since August, so both apps wrote the same files: usage summed,
+user counts last-writer-wins. Ours is right; the name must be unique per
+deployed service.
 
 - **Voice is allowlisted, default-deny** (owner, 2026-12-20). `VOICE_ALLOWED_FOR`
   (comma-separated emails) decides who may start a call or have an interview
