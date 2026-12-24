@@ -23,7 +23,7 @@ date.
       2. **droplet:** the box cutover — unit `career-side-quests` →
          `interview-ready`, tree and data folder to `/home/deploy/interview-ready`
          and `-data`, `DB_PATH`/`AUTH_URL`/`AUTH_EMAIL_FROM` display name in the
-         env, sudoers restart scope, backups, the deploy-key SSH alias, the
+         env, the deploy user's restart permission, backups, the deploy-key SSH alias, the
          usage file names, the `INFRA.md` table. Brief downtime.
       3. **this agent:** rename the GitHub repo (`gh repo rename`, owner-approved
          2026-12-24), update the `DROPLET_APP_DIR` Actions secret, merge the
