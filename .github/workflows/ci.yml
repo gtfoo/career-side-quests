@@ -27,14 +27,14 @@ jobs:
       - run: npm run build
 
   # Deploys only what passed the checks above, and only from main. The droplet
-  # side (port 3002, service career-side-quests, data and env file outside the
+  # side (port 3002, service interview-ready, data and env file outside the
   # tree) is the droplet agent's; DROPLET_APP_DIR comes from this repo's secrets.
   deploy:
     needs: check
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
     concurrency:
-      group: deploy-career-side-quests
+      group: deploy-interview-ready
       cancel-in-progress: false
     env:
       # Secrets cannot be tested in an `if:` directly. Until the deploy key is

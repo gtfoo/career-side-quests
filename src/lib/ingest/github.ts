@@ -39,7 +39,7 @@ type Repo = {
 function headers(): HeadersInit {
   const h: Record<string, string> = {
     accept: "application/vnd.github+json",
-    "user-agent": "career-side-quests",
+    "user-agent": "interview-ready",
   };
   if (process.env.GITHUB_TOKEN) {
     h.authorization = `Bearer ${process.env.GITHUB_TOKEN}`;

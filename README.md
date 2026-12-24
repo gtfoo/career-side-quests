@@ -1,4 +1,4 @@
-# Career Side Quests
+# Interview Ready
 
 See exactly where you stand for the job you want — and the shortest route
 across the gap.
@@ -13,7 +13,7 @@ debrief that scores what you *said* with the same quote checks used to score
 what you wrote. **Voice is invite-only for now** — it spends the owner's money
 by the minute, so only allowlisted accounts see it. See **[VOICE.md](VOICE.md)**.
 
-**Live:** https://career-side-quests.gtfoo.com
+**Live:** https://interview-ready.gtfoo.com
 
 ## Why the output can be trusted
 

@@ -32,8 +32,8 @@ function ok(name: string, cond: boolean) {
 // A realistic link: Auth.js always includes a token and a callbackUrl, so there
 // is always at least one "&" and one URL-encoded ":" and "/".
 const URL_IN =
-  "https://career-side-quests.gtfoo.com/api/auth/callback/resend" +
-  "?callbackUrl=https%3A%2F%2Fcareer-side-quests.gtfoo.com%2F" +
+  "https://interview-ready.gtfoo.com/api/auth/callback/resend" +
+  "?callbackUrl=https%3A%2F%2Finterview-ready.gtfoo.com%2F" +
   "&token=a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0&email=someone%40example.com";
 
 const { subject, html, text } = signinEmail(URL_IN);

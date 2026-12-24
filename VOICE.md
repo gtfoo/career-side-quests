@@ -6,7 +6,7 @@ read tells you where you stand against a job posting. The voice layer helps
 you close the gap: find the evidence your CV leaves out and get it onto the
 page, then rehearse saying it to a hiring manager.
 
-**Live:** https://career-side-quests.gtfoo.com (invite-only: `VOICE_ALLOWED_FOR`)
+**Live:** https://interview-ready.gtfoo.com (invite-only: `VOICE_ALLOWED_FOR`)
 
 ## The flow
 

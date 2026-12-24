@@ -17,7 +17,7 @@
 import { rename, writeFile, appendFile } from "node:fs/promises";
 import { join } from "node:path";
 
-const APP = "career-side-quests";
+const APP = "interview-ready";
 
 /** Overridable so tests can point at a scratch directory. */
 function dir(): string {

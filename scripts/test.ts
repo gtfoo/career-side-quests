@@ -1264,10 +1264,10 @@ async function reportTests() {
   await new Promise((r) => setTimeout(r, 120));
 
   const line = JSON.parse(
-    readFileSync(join(dir, "career-side-quests.jsonl"), "utf8").trim(),
+    readFileSync(join(dir, "interview-ready.jsonl"), "utf8").trim(),
   );
   const counts = JSON.parse(
-    readFileSync(join(dir, "career-side-quests.users.json"), "utf8"),
+    readFileSync(join(dir, "interview-ready.users.json"), "utf8"),
   );
 
   // The dashboard compares ts LEXICOGRAPHICALLY against a cutoff string rather
@@ -1277,7 +1277,7 @@ async function reportTests() {
   ok("usage ts has no fractional seconds", !/\.\d+Z$/.test(line.ts));
   ok("counts generated is UTC too", /Z$/.test(counts.generated));
 
-  check("the app names itself", line.app, "career-side-quests");
+  check("the app names itself", line.app, "interview-ready");
   check("requests defaults to 1", line.requests, 1);
   check("units is null for a token-billed call", line.units, null);
   // Not 0. A figure computed from a hardcoded price table would sit on the
@@ -1300,7 +1300,7 @@ async function reportTests() {
   });
   await new Promise((r) => setTimeout(r, 120));
   const cached = JSON.parse(
-    readFileSync(join(dir, "career-side-quests.jsonl"), "utf8").trim().split("\n")[1]!,
+    readFileSync(join(dir, "interview-ready.jsonl"), "utf8").trim().split("\n")[1]!,
   );
   check("cache reads are reported", cached.in_cache_read, 4200);
   check("an unreported cache write stays null", cached.in_cache_write, null);
@@ -1327,7 +1327,7 @@ async function reportTests() {
     status: "error",
   });
   await new Promise((r) => setTimeout(r, 120));
-  const lines = readFileSync(join(dir, "career-side-quests.jsonl"), "utf8")
+  const lines = readFileSync(join(dir, "interview-ready.jsonl"), "utf8")
     .trim()
     .split("\n");
   const last = lines[lines.length - 1]!;

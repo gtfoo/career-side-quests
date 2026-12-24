@@ -1,26 +1,26 @@
 #!/usr/bin/env bash
 #
-# ONE-TIME droplet setup for career-side-quests.gtfoo.com.
+# ONE-TIME droplet setup for interview-ready.gtfoo.com.
 # Run as root on the droplet, once. Safe to re-run: it is idempotent.
 #
 #     sudo bash provision.sh
 #
 # Prerequisites:
-#   - a DNS A record for career-side-quests.gtfoo.com -> this droplet's IP
+#   - a DNS A record for interview-ready.gtfoo.com -> this droplet's IP
 #     (Caddy cannot get a certificate until this resolves)
 #   - the deploy user and Caddy already exist (they do, from the other apps)
 set -euo pipefail
 
-APP="career-side-quests"
+APP="interview-ready"
 PORT=3002
-HOST="career-side-quests.gtfoo.com"
+HOST="interview-ready.gtfoo.com"
 DIR="/home/deploy/${APP}"
 
 # HTTPS, not SSH. The sibling apps on this box use per-repo deploy keys with
 # ~/.ssh/config aliases, which is what a PRIVATE repo needs. This one is public
 # and deploys only ever read, so HTTPS avoids minting and registering a key for
 # no gain. Override if the repo is ever made private:
-#     REPO=git@github-side-quests:gtfoo/career-side-quests.git bash provision.sh
+#     REPO=git@github-interview-ready:gtfoo/interview-ready.git bash provision.sh
 # SSH via the per-repo alias in /home/deploy/.ssh/config, NOT https.
 #
 # This was an https URL, which worked only because the repo was public. It is
@@ -32,7 +32,7 @@ DIR="/home/deploy/${APP}"
 # are repo-scoped and the box's other keys belong to other repos. Do not
 # "verify" access while the repo is still public — a public repo reads over SSH
 # with any authenticated key, so the check passes before the key exists.
-REPO="${REPO:-github-career-side-quests:gtfoo/career-side-quests.git}"
+REPO="${REPO:-github-interview-ready:gtfoo/interview-ready.git}"
 
 if [ "$(id -u)" -ne 0 ]; then
   echo "Run as root: sudo bash provision.sh" >&2
@@ -52,7 +52,7 @@ fi
 # placed here by hand once; deploys preserve it.
 if [ ! -f "$DIR/.env.local" ]; then
   sudo -u deploy -H tee "$DIR/.env.local" >/dev/null <<'ENV'
-# Fill this in, then: sudo systemctl restart career-side-quests
+# Fill this in, then: sudo systemctl restart interview-ready
 ANTHROPIC_API_KEY=
 ENV
   chmod 600 "$DIR/.env.local"
@@ -65,7 +65,7 @@ fi
 echo "==> writing systemd unit"
 tee "/etc/systemd/system/${APP}.service" >/dev/null <<UNIT
 [Unit]
-Description=Career Side Quests (Next.js)
+Description=Interview Ready (Next.js)
 After=network.target
 
 [Service]
@@ -101,7 +101,7 @@ else
   cp /etc/caddy/Caddyfile "/etc/caddy/Caddyfile.bak.$(date +%s)"
   tee -a /etc/caddy/Caddyfile >/dev/null <<CADDY
 
-# Career Side Quests (its own service), auto-HTTPS
+# Interview Ready (its own service), auto-HTTPS
 ${HOST} {
 	encode zstd gzip
 	reverse_proxy localhost:${PORT}

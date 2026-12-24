@@ -5,7 +5,7 @@
 # The GitHub Actions "Deploy to droplet" workflow updates git first, then runs
 # this over SSH. To deploy by hand on the droplet:
 #
-#     cd /home/deploy/career-side-quests && git pull --ff-only && bash scripts/deploy.sh
+#     cd /home/deploy/interview-ready && git pull --ff-only && bash scripts/deploy.sh
 #
 # .env.local (model API keys) is gitignored and lives only on the server, so
 # nothing here touches it — but the build DOES need it, and a missing key is
@@ -79,7 +79,7 @@ echo "==> node $(node -v) / npm $(npm -v)"
 # Merging the fork back brought the same trap the other way round: these
 # defaults arrived pointing at eleven-labs-interview and were reset on merge.
 # A default that is wrong for its own repo is a trap, not a configuration point.
-SERVICE="${SIDEQUESTS_SERVICE:-career-side-quests}"
+SERVICE="${APP_SERVICE:-interview-ready}"
 
 # A native addon build is the memory-hungriest step here, and this box has run
 # out before. Report the headroom so a failed deploy is diagnosable from the log
@@ -97,7 +97,7 @@ fi
 # — rather than "does this particular file exist". Testing for the file alone
 # would warn on every deploy once the in-tree copy is gone, and a warning that
 # is always wrong trains everyone to ignore the ones that are not.
-ENV_SHARED="${ENV_FILE:-/home/deploy/career-side-quests-data/env}"
+ENV_SHARED="${ENV_FILE:-/home/deploy/interview-ready-data/env}"
 _has_key=0
 for f in .env.local "$ENV_SHARED"; do
   [ -f "$f" ] && grep -qE '^[A-Z_]*API_KEY=.+' "$f" && _has_key=1

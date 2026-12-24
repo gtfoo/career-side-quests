@@ -1,11 +1,17 @@
-# Working on Career Side Quests
+# Working on Interview Ready
+
+**Renamed from Career Side Quests on 2026-12-24** (owner: everything —
+brand, host, repo, service, data folder, usage name, local folder). The old
+host redirects; browser-saved reads at the old address were knowingly left
+behind (owner's call). History, letters and the archive keep the old name;
+"side quest" stays as product vocabulary — it names a feature, not the app.
 
 ## Voice: the mock interview and coach
 
 Built in the fork `gtfoo/eleven-labs-interview` (2026-10-14 to 10-16) and merged
 back here on 2026-12-20 with its history, so this repo now carries both. The
 fork's deployment at `eleven-labs-interview.gtfoo.com` is a separate service and
-is **not** this app. This app deploys as `career-side-quests` on port 3002 —
+is **not** this app. This app deploys as `interview-ready` on port 3002 —
 see `INFRA.md`. The fork's identity arrived in `product.ts`, the `deploy.sh`
 defaults and the CI concurrency group on merge, silently, because none of it
 conflicted; all three were reset. A merge in either direction re-arms that
@@ -344,11 +350,11 @@ pointer rather than a copy.
 **Nothing this app needs is inside the tree any more.**
 
 - Config arrives from a systemd `EnvironmentFile` at
-  `/home/deploy/career-side-quests-data/env`. The in-tree `.env.local` was
+  `/home/deploy/interview-ready-data/env`. The in-tree `.env.local` was
   deleted on 2026-08-12; do not recreate it on the server. `deploy.sh` checks
   whether a key is reachable from *either* location, so local development with
   `.env.local` still works unchanged.
-- The database is at `/home/deploy/career-side-quests-data/app.db`, set by
+- The database is at `/home/deploy/interview-ready-data/app.db`, set by
   `DB_PATH`. There is no in-tree `data/` directory.
 - The service runs the standalone bundle: `node .next/standalone/server.js`,
   switched 2026-08-11. `deploy.sh` copies `.next/static` and `public` into it,

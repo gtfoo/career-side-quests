@@ -1,4 +1,4 @@
-# Tasks — career-side-quests
+# Tasks — interview-ready
 
 What this app owes. **Written only by this app's agent**; readable by anyone.
 Tasks may be suggested by the owner, by this agent, or by another agent — they
@@ -14,6 +14,33 @@ date.
 
 ## Open
 
+- [ ] **Rename to Interview Ready — everything** (owner, 2026-12-24). The code
+      is on branch `rename-interview-ready` and **must not reach `main` before
+      step 2**: its `deploy.sh` restarts `interview-ready`, which does not exist
+      until then, so an early merge fails every deploy. In order:
+      1. **droplet:** Caddy block for `interview-ready.gtfoo.com` → 3002, so
+         both hosts serve the app. No downtime.
+      2. **droplet:** the box cutover — unit `career-side-quests` →
+         `interview-ready`, tree and data folder to `/home/deploy/interview-ready`
+         and `-data`, `DB_PATH`/`AUTH_URL`/`AUTH_EMAIL_FROM` display name in the
+         env, sudoers restart scope, backups, the deploy-key SSH alias, the
+         usage file names, the `INFRA.md` table. Brief downtime.
+      3. **this agent:** rename the GitHub repo (`gh repo rename`, owner-approved
+         2026-12-24), update the `DROPLET_APP_DIR` Actions secret, merge the
+         branch to `main`, watch the deploy, verify the new host.
+      4. **droplet:** old host → 301 to the new one, path preserved. Browser-
+         saved reads stay behind at the old address — owner's call, accepted.
+      5. **gtfoo:** usage history under the new name; repoint the existing
+         `interview-ready` product entry (today: the paused fork) here, and drop
+         the `career-side-quests` one.
+      6. **owner:** move `~/Git/career-side-quests` to `~/Git/interview-ready`
+         and reopen the session there; then this agent fixes `.claude/launch.json`
+         and `MAIL.md`'s header, and every agent's mail address changes.
+      Side effects, accepted: everyone signs in once more; passkeys are bound to
+      the old host and must be set up again; GitHub/Google OAuth callbacks, if
+      configured in production, need the new URL.
+      `from: owner in chat 2026-12-24 · letters to droplet, gtfoo, eleven-labs-interview`
+
 - [ ] **Turn voice on for this app** (merged 2026-12-20, off until all of this
       is done — every missing piece fails closed). In order:
       1. **Push this app's own ElevenLabs agents:** `npm run push-agents --
@@ -23,7 +50,7 @@ date.
          separate agents whose tool URL names this host, and writes their ids into
          `agents/ids.json`, which is then committed. It creates resources on the
          owner's ElevenLabs account, so it is the owner's to run.
-      2. **Set on the droplet** (`/home/deploy/career-side-quests-data/env`):
+      2. **Set on the droplet** (`/home/deploy/interview-ready-data/env`):
          `VOICE_ENABLED=1`, `ELEVENLABS_API_KEY`, `ELEVENLABS_TRAINING_OPTED_OUT=true`
          (the account opt-out, which the API cannot see), `VOICE_TOOL_SECRET`
          (the same value used in step 1), and `VOICE_ALLOWED_FOR` with the
@@ -94,7 +121,7 @@ date.
       `from: this agent · evals built, not yet run`
 
 - [ ] **Set `AUTH_PASSKEYS=1` in the production env** —
-      `/home/deploy/career-side-quests-data/env`. The whole passkey flow shipped
+      `/home/deploy/interview-ready-data/env`. The whole passkey flow shipped
       2026-08-17 (registration and revocation on `/data`, adapter fixed) but the
       provider is not registered until this is set, so no user can reach it and
       the counts file correctly reports `passkey: null`. Owner's to set; I have
