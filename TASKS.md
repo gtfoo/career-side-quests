@@ -14,7 +14,10 @@ date.
 
 ## Open
 
-- [ ] **Rename to Interview Ready — everything** (owner, 2026-12-24). The code
+- [ ] **Rename to Interview Ready — everything** (owner, 2026-12-24).
+      **Steps 1–4 done 2026-12-24**: box cut over, repo renamed, `8f683ae` live
+      at interview-ready.gtfoo.com, old host 301s with the path kept, gtfoo told
+      the host answers. **Left: step 6**, the local folder. The code
       is on branch `rename-interview-ready` and **must not reach `main` before
       step 2**: its `deploy.sh` restarts `interview-ready`, which does not exist
       until then, so an early merge fails every deploy. In order:
