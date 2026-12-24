@@ -55,6 +55,9 @@ jobs:
           script: |
             set -e
             cd "${{ secrets.DROPLET_APP_DIR }}"
+            # The repo was renamed 2026-12-24. GitHub redirects the old name,
+            # but the droplet asked for the real one; idempotent on every run.
+            git remote set-url origin git@github-interview-ready:gtfoo/interview-ready.git
             git fetch --quiet origin main
             git reset --hard origin/main
             bash scripts/deploy.sh
