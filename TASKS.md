@@ -30,7 +30,10 @@ date.
          branch to `main`, watch the deploy, verify the new host.
       4. **droplet:** old host → 301 to the new one, path preserved. Browser-
          saved reads stay behind at the old address — owner's call, accepted.
-      5. **gtfoo:** usage history under the new name; repoint the existing
+      5. **gtfoo** (agreed 2026-12-24; **this agent tells it when the new host
+         answers** — it won't repoint before): new usage under the new name, a
+         visible seam in history, no relabel; `/products/career-side-quests` keeps
+         its slug with the new display name; repoint the existing
          `interview-ready` product entry (today: the paused fork) here, and drop
          the `career-side-quests` one.
       6. **owner:** move `~/Git/career-side-quests` to `~/Git/interview-ready`
